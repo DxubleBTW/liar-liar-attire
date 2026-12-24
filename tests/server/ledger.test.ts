@@ -112,6 +112,21 @@ describe("reserve", () => {
 });
 
 describe("attachTryOn", () => {
+  it("refuses a try-on id that already belongs to another entry", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.reserve("k2", "demo");
+    await ledger.attachTryOn("k1", "t1");
+    await expect(ledger.attachTryOn("k2", "t1")).rejects.toThrow(/already belongs/);
+  });
+
+  it("refuses to attach a try-on to a refunded entry", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.refund("k1");
+    await expect(ledger.attachTryOn("k1", "t9")).rejects.toThrow(/refunded/);
+  });
+
   it("throws for a key that was never reserved", async () => {
     await expect(memoryLedger().attachTryOn("missing", "t1")).rejects.toThrow();
   });

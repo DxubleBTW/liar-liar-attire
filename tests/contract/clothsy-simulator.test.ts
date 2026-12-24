@@ -157,7 +157,7 @@ describe("Clothsy simulator", () => {
     ];
     for (const { bytes, type } of uploads) {
       const reply = await upload(bytes, type);
-      expect(reply.status).toBe(200);
+      expect(reply.status).toBe(201);
       const body = UploadResponseSchema.parse(reply.body);
       expect(Date.parse(body.expiresAt) - (sim.requests.at(-1)?.at ?? 0)).toBe(24 * HOUR);
     }
@@ -169,7 +169,7 @@ describe("Clothsy simulator", () => {
     expectError(await upload(tooBig), 413, "IMAGE_TOO_LARGE");
     const justFits = new Uint8Array(MB4);
     justFits.set(SAMPLE_PNG);
-    expect((await upload(justFits)).status).toBe(200);
+    expect((await upload(justFits)).status).toBe(201);
     expectError(await upload(new TextEncoder().encode("GIF89a not allowed"), "image/png"), 400, "UNSUPPORTED_IMAGE");
     expectError(await upload(SAMPLE_PNG, "image/png", "photo"), 400, "UNSUPPORTED_IMAGE");
   });
@@ -178,7 +178,7 @@ describe("Clothsy simulator", () => {
     sim.setScenario({ uploadFailures: ["IMAGE_REJECTED", "UNAVAILABLE"] });
     expectError(await upload(SAMPLE_PNG), 422, "IMAGE_REJECTED");
     expectError(await upload(SAMPLE_PNG), 503, "UNAVAILABLE");
-    expect((await upload(SAMPLE_PNG)).status).toBe(200);
+    expect((await upload(SAMPLE_PNG)).status).toBe(201);
   });
 
   it("refuses to start a try-on whose Idempotency-Key is missing or malformed", async () => {
@@ -279,12 +279,12 @@ describe("Clothsy simulator", () => {
   });
 
   it("allows 30 uploads a minute, then answers 429 with Retry-After in whole seconds", async () => {
-    for (let i = 0; i < 30; i++) expect((await upload(SAMPLE_PNG)).status).toBe(200);
+    for (let i = 0; i < 30; i++) expect((await upload(SAMPLE_PNG)).status).toBe(201);
     const blocked = await upload(SAMPLE_PNG);
     expectError(blocked, 429, "RATE_LIMITED");
     expect(blocked.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
     sim.advance(60_000);
-    expect((await upload(SAMPLE_PNG)).status).toBe(200);
+    expect((await upload(SAMPLE_PNG)).status).toBe(201);
   });
 
   it("allows 60 polls a minute, then answers 429 with Retry-After in whole seconds", async () => {

@@ -93,6 +93,23 @@ async function writeAtomic(file: string, data: Uint8Array | string): Promise<voi
   }
 }
 
+/**
+ * Two processes may both decide a lock is stale. Renaming it first means only one of them wins, and if
+ * the file it moved turns out to be a new lock taken meanwhile, that lock is put straight back.
+ */
+async function breakStaleLock(lockFile: string): Promise<void> {
+  const aside = `${lockFile}.${uniqueSuffix()}.stale`;
+  try {
+    await rename(lockFile, aside);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT" || isBusy(error)) return;
+    throw error;
+  }
+  const age = await stat(aside).then((s) => Date.now() - s.mtimeMs);
+  if (age > LOCK_STALE_MS) await removeIfExists(aside);
+  else await rename(aside, lockFile);
+}
+
 /** Hold a lock file made with "wx" while task runs. Locks older than 30 s are treated as crashed. */
 async function withLockFile<T>(lockFile: string, task: () => Promise<T>): Promise<T> {
   await mkdir(path.dirname(lockFile), { recursive: true });
@@ -117,7 +134,7 @@ async function withLockFile<T>(lockFile: string, task: () => Promise<T>): Promis
       () => 0,
     );
     if (age > LOCK_STALE_MS) {
-      await removeIfExists(lockFile);
+      await breakStaleLock(lockFile);
       continue;
     }
     if (Date.now() - started >= LOCK_GIVE_UP_MS) {

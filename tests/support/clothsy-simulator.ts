@@ -231,7 +231,7 @@ export async function startClothsySimulator(options: ClothsySimulatorOptions = {
     const expiresAt = now() + CLOTHSY_LIMITS.idHours * HOUR;
     images.set(id, { expiresAt });
     const reply: UploadResponse = { id, expiresAt: new Date(expiresAt).toISOString() };
-    sendJson(res, 200, reply);
+    sendJson(res, 201, reply);
   }
 
   const imageUsable = (id: string | undefined): boolean => {

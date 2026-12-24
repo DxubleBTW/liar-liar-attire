@@ -130,9 +130,14 @@ export function createLedger(records: RecordStore, options: { budget: number; no
 
     async attachTryOn(key, rawTryOnId) {
       const tryOnId = TryOnIdSchema.parse(rawTryOnId);
-      await change(key, (_file, found, at) => {
+      await change(key, (file, found, at) => {
         const entry = mustExist(found, key);
         if (entry.tryOnId === tryOnId) return;
+        if (entry.state === "refunded") {
+          throw new Error(`Ledger entry ${JSON.stringify(key)} was refunded, so try-on ${tryOnId} cannot be attached to it.`);
+        }
+        const owner = file.entries.find((e) => e.tryOnId === tryOnId);
+        if (owner) throw new Error(`Try-on ${tryOnId} already belongs to ledger entry ${JSON.stringify(owner.key)}.`);
         if (entry.tryOnId !== null) {
           throw new Error(`Ledger entry ${JSON.stringify(key)} already belongs to try-on ${entry.tryOnId}, not ${tryOnId}.`);
         }

@@ -1,0 +1,39 @@
+import type { NextConfig } from "next";
+
+const production = process.env.NODE_ENV === "production";
+const csp = [
+  "default-src 'self'",
+  // Next.js needs inline bootstrap scripts on static pages. Development also needs eval for fast refresh.
+  `script-src 'self' 'unsafe-inline'${production ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  `connect-src 'self'${production ? "" : " ws:"}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const config: NextConfig = {
+  poweredByHeader: false,
+  agentRules: false,
+  // The photo files are read from disk at run time, so the server bundle must carry them.
+  outputFileTracingIncludes: { "/api/**": ["./assets/people/*.jpg"] },
+  serverExternalPackages: ["sharp"],
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "content-security-policy", value: csp },
+          { key: "x-content-type-options", value: "nosniff" },
+          { key: "referrer-policy", value: "strict-origin-when-cross-origin" },
+          { key: "permissions-policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+      { source: "/sample/:file*", headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] },
+    ];
+  },
+};
+export default config;

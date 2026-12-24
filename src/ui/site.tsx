@@ -20,7 +20,8 @@ export function SiteHeader() {
   return (
     <header className="no-print relative z-20 border-b border-line bg-paper">
       <div className="wrap flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
-        <Link href="/" className="flex min-h-11 items-center gap-2.5 font-display text-xl font-extrabold leading-none tracking-tight no-underline">
+        {/* Not prefetched: the home page asks for its large shirt picture early, and every page would then download it. */}
+        <Link href="/" prefetch={false} className="flex min-h-11 items-center gap-2.5 font-display text-xl font-extrabold leading-none tracking-tight no-underline">
           <Mark />
           Liar Liar Attire
         </Link>

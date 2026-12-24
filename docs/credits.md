@@ -38,10 +38,12 @@ The key sent to Clothsy is `idempotencyKey(key, attempt)` in `server/contracts.t
 2. If the entry already has a result, that saved picture is returned. If it already has a try-on id, that try-on is polled.
 3. Otherwise two images are uploaded and a try-on is created with the Idempotency-Key.
    - An upload fails on a fresh attempt: refund. If another worker attached a try-on in the meantime, this call carries on with that try-on instead.
-   - The create is refused with a 4xx on a fresh attempt: refund (`surelyNotStarted` in `live-failures.ts`).
+   - The create is refused with a 4xx on a fresh attempt: refund (`surelyNotStarted` in `live-failures.ts`). Two cases keep the credit counted instead. If a second worker joined the attempt (`joined` on the entry), that worker's create may still be on its way. If the SDK client may retry, an earlier try may have been charged.
    - Any other create error, such as a dropped connection or a 5xx: the reservation stays. The next start sends the same key.
 4. The try-on id is attached to the attempt (`attachTryOn`).
 5. Each check polls once. Still pending after 5 minutes (`PENDING_LIMIT_MS`): a temporary `timeout`, and the ticket stays good. Finished as failed: that attempt is refunded. Finished: the picture is downloaded from an allowed https host, checked, stored unchanged and the entry is settled as `spent`.
+
+The SDK never retries on its own. `createClothsyClient()` in `providers/live.ts` sets `maxRetries: 0`, because a retry inside the SDK could hide a charge behind a later refusal.
 
 ## What is never paid twice
 
@@ -116,7 +118,7 @@ Each failure becomes a `Failure` with `kind`, `message`, `retryable` and `credit
 
 Clothsy still says pending after 5 minutes: kind `timeout`, retryable, credit counted, the entry stays `reserved` with its try-on id. An audit run stays running with the same ticket for up to 30 minutes after it started. After that it fails as retryable, and `retry` resumes the same try-on. A `TryOnTimeoutError` from the SDK also maps to a retryable `timeout`.
 
-A shopper try stores the failure without the ticket, so `GET /api/live/[id]` does not check again. The credit stays counted.
+A shopper try keeps its ticket through temporary failures for up to 30 minutes after it started, and each `GET /api/live/[id]` checks again. After that it is shown as failed, and the credit stays counted.
 
 Tests:
 - `server/providers/live.test.ts`: "timeout then a later check still collects the result without paying again"

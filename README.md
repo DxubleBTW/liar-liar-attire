@@ -18,7 +18,7 @@ A try-on preview can look real and still be wrong. A stripe goes missing, a hem 
 
 ## How it works
 
-1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares, ruler marks and color patches. We printed it, so we know where everything belongs.
+1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares, ruler marks and color patches. We drew it, so we know where everything belongs.
 2. **Put it on different people.** The try-on engine dresses each person in the test shirt. We read which squares stayed, moved, changed or disappeared.
 3. **Check the real products.** On the same person, the test shirt becomes the ruler and the color card for your products. We compare each preview with your own product drawing.
 4. **Decide.** Each product on each person gets one of three verdicts, a plain reason and a next step.
@@ -51,6 +51,8 @@ A one-minute tour:
 4. Open the sample shop and look at the same top. The shop shows the product photo instead of the redrawn preview.
 
 To watch a check run from start to finish, open **Run your own check**. It uses a pretend engine and costs nothing.
+
+![A check of six products on five people. It lists what got worse and better since the last check, with the pictures from before and now.](docs/images/check.jpg)
 
 ## How often the checker is wrong
 
@@ -118,6 +120,8 @@ npm run first-live-test -- --organizers-approved=yes --go
 | `npm run save-replay` | Saves paid results so the app can replay them without a key | Free |
 | `npm run check:audit` | Fails a CI job when a saved check got worse | Free |
 
+To check again after an engine update, run `live-check` with `--round 2 --baseline <audit id>`. It buys new pictures and compares them with the earlier check.
+
 A credit ledger stands in front of every paid call. It refuses anything over your budget, reuses a result you already paid for, and picks up an interrupted try-on instead of buying it again. [How credits are protected](docs/credits.md) has the details.
 
 ## Put the gate in your shop
@@ -134,6 +138,7 @@ The same answer is available as JSON from `GET /api/gate`. The [API reference](d
 
 ## Photos and privacy
 
+- Anyone who has the address of a check can read it. Only the browser that started the check can change a decision or delete it. `live-check` prints a link that gives one browser that right.
 - The sample uses five drawn mannequins.
 - The five portraits in `assets/people` show adults who do not exist. `assets/people/sources.json` records the tool, date, prompt and terms for each one. To replace a portrait, change the file and its entry.
 - The **Try one photo** page accepts a photo only after the visitor confirms that they are an adult and agrees. It removes location data, explains what happens to the photo and offers a delete button.

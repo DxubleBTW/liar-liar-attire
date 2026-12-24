@@ -30,7 +30,7 @@ Set these in the project's environment settings. Never give the key a `NEXT_PUBL
 | `LIVE_TRYON_ENABLED` | Live try-ons for shoppers are on only when this is exactly `yes`. | Also needs a key and a budget. |
 | `LIVE_CREDIT_BUDGET` | Most credits this ledger may ever count. `.env.example` sets 100. | Must be a whole number, or live stays off. |
 | `CLOTHSY_RESULT_HOSTS` | Optional. Extra host names that result pictures may be downloaded from, comma-separated. | Entries that are not plain host names are ignored with one warning. |
-| `TRUST_PROXY` | Must be `yes` on Vercel. See section 5. | Not listed in `.env.example`. |
+| `TRUST_PROXY` | Must be `yes` on Vercel. See section 5. | `.env.example` leaves it empty. |
 | `DATA_DIR` | Folder for the file store. | Has no lasting effect on Vercel. A new store needs its own settings, also in environment variables. |
 
 ## 3. Request body size against our upload limit

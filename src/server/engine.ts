@@ -54,7 +54,7 @@ export const TEMPORARY_LIMIT_MS = 30 * 60_000;
  * string ticket, and no provider ever returns an empty one.
  */
 const STARTING = "";
-/** Longer than any start (two uploads and a create, each with SDK retries). */
+/** Longer than any start (two uploads and a create). */
 const STARTING_STALE_MS = 10 * 60_000;
 
 export class AuditMissing extends Error {}

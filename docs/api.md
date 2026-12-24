@@ -11,12 +11,13 @@ Every route lives under `src/app/api` and calls a handler in `src/server/routes`
   { "error": { "code": "bad-request", "message": "Text that is safe to show.", "retryAfter": 30 } }
   ```
 
-  `retryAfter` is only on `too-many-requests`, and the same number is sent in a `retry-after` header. The codes are `bad-request`, `not-found`, `too-many-requests`, `too-large`, `bad-image`, `consent-needed`, `live-off`, `conflict` and `server`.
-- Any unexpected error becomes 500 `server`: "Something went wrong on our side. Nothing was charged for this step." Only the error's name is logged.
+  `retryAfter` is only on `too-many-requests`, and the same number is sent in a `retry-after` header. The codes are `bad-request`, `not-found`, `too-many-requests`, `too-large`, `bad-image`, `consent-needed`, `live-off`, `conflict`, `read-only` and `server`.
+- Any unexpected error becomes 500 `server`: "Something went wrong on our side." Only the error's name is logged.
 - Routes that change something check the `Origin` header. If it is present and its host is not the `Host` header, the reply is **403** with code `bad-request`. A request with no `Origin` header passes.
 - JSON bodies are capped at 64 KB (`MAX_JSON_BYTES` in `server/http.ts`), counted as the bytes arrive. Over the cap: 413 `too-large`. Text that is not JSON, or that does not match the schema: 400 `bad-request`. JSON bodies are strict, so unknown fields are refused.
 - Per-client limits tell clients apart by a hash of the first `x-forwarded-for` entry, but only when `TRUST_PROXY` is `yes`. Otherwise every client shares one key and so shares every per-client limit. These limits are kept in memory in each process.
 - An audit id is 3 to 64 characters of `a-z`, `0-9` and `-`, and must start with a letter or digit.
+- Anyone with an audit's address can read it. Changing it needs the key in the `lla_edit_<id>` cookie. The browser that created the audit gets the cookie, and so does one that opens the unlock link. Without it, retry, delete and override reply **403** `read-only`. The store keeps only the SHA-256 of a key (`server/audit-keys.ts`).
 - The sample audits `sample-first` and `sample-update` can be read and exported. Anything that would change them gets 409 `conflict`: "The sample audit cannot be changed here. Start your own check to keep decisions."
 
 ## Audits
@@ -38,7 +39,7 @@ Body (JSON, `NewAuditSchema`):
 | `control` | boolean. Default `true` for simulated. For replay the default is `false` and `true` is refused, because the pack has no plain shirt |
 | `baselineId` | an existing audit id (sample or stored), or `null` (default) |
 
-Success: **201** `{ "audit": Audit }`. Every run is queued.
+Success: **201** `{ "audit": Audit }`, with a `set-cookie` header that lets this browser change the audit. The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` on https. Every run is queued.
 
 Errors:
 - 403 `bad-request`: wrong origin.
@@ -53,13 +54,21 @@ Success: **200** `{ "audit": Audit }`. Works for the sample ids.
 
 Errors: 400 "That audit address is not valid.", 404 "We could not find that audit. It may have been deleted.", 500.
 
+### `GET /api/audits/[id]/unlock?key=`
+
+Gives one browser the right to change an audit. `live-check` prints this link, because a paid audit does not start in a browser.
+
+Success: **303** to `/audits/[id]`, with the cookie.
+
+Errors: 400 bad id, 403 `read-only` "This unlock link does not fit this check.", 500.
+
 ### `DELETE /api/audits/[id]`
 
 Deletes the audit record. It also deletes the audit's pictures, except those that another audit or the credit ledger still points to. If another audit cannot be read, no picture is deleted.
 
 Success: **204**, also when the audit did not exist.
 
-Errors: 403 wrong origin, 400 bad id, 409 for a sample, 500.
+Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 500.
 
 ### `POST /api/audits/[id]/advance`
 
@@ -75,7 +84,7 @@ Puts one failed run back in the queue when its failure is retryable. A queued or
 
 Success: **200** `{ "audit": Audit }`.
 
-Errors: 403 wrong origin, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
+Errors: 403 wrong origin, 403 `read-only` without the key, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
 
 ### `PUT /api/audits/[id]/overrides/[key]`
 
@@ -85,7 +94,7 @@ Body (JSON, `OverrideInputSchema`): `{ "verdict": "safe" | "warn" | "check", "no
 
 Success: **200** `{ "audit": Audit }`.
 
-Errors: 403 wrong origin, 400 bad id, 409 for a sample, 404 no such audit, 404 "That product and person are not part of this audit.", 413 body over 64 KB, 400 bad body, 500. No rate limit.
+Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 409 "This preview has not finished, so it cannot be approved yet." for a verdict other than `check`, 404 no such audit, 404 "That product and person are not part of this audit.", 413 body over 64 KB, 400 bad body, 500. No rate limit.
 
 ### `DELETE /api/audits/[id]/overrides/[key]`
 
@@ -99,7 +108,7 @@ Errors: as for `PUT`, without the body errors.
 
 `format` defaults to `csv`. Works for the sample ids.
 
-Success: **200** with `content-type` `text/csv` or `application/json`, and `content-disposition: attachment; filename="liar-liar-attire-<id>.<format>"`. One row per finding of each finished product run. The mode is written out in full on each row.
+Success: **200** with `content-type` `text/csv` or `application/json`, and `content-disposition: attachment; filename="liar-liar-attire-<id>.<format>"`. One row per finding of each finished product run, and one row for each try that failed or has not finished. The columns `Try` and `Try status` tell them apart. The mode is written out in full on each row.
 
 Errors: 400 bad id, 400 "Choose csv or json for the export.", 404 no such audit, 500.
 
@@ -147,11 +156,11 @@ Errors: 500.
 Body: `multipart/form-data` with `photo` (a file), `productId`, `adult="yes"` and `consent="yes"`.
 
 Checks run in this order, and every free check comes before the paid call:
-1. 403 `bad-request` for a wrong origin.
-2. 503 `live-off` "Live try-ons are turned off here." when live try-ons are off.
-3. 429 `too-many-requests` when this client has made 3 in the last 24 hours.
-4. 429 `too-many-requests` when the installation has used its 10 for this UTC day. `retryAfter` is the seconds until the next UTC day.
-5. Expired tries are deleted.
+1. Expired tries are deleted. Every live route does this, at most once a minute.
+2. 403 `bad-request` for a wrong origin.
+3. 503 `live-off` "Live try-ons are turned off here." when live try-ons are off.
+4. 429 `too-many-requests` when this client has made 3 in the last 24 hours.
+5. 429 `too-many-requests` when the installation has used its 10 for this UTC day. `retryAfter` is the seconds until the next UTC day.
 6. 413 `too-large` "That photo is too big. Please use one under 12 MB." when the body is over 12 MB plus 64 KB for the form.
 7. 400 `bad-request` "Please send the form from the try-on page." when it is not a readable multipart form.
 8. 400 `consent-needed` unless `adult` and `consent` are both exactly `yes`.
@@ -173,13 +182,13 @@ Success: **201** `LiveTry`:
 
 `state` can also be `{ "status": "failed", "failure": Failure }` or `{ "status": "done", "image": "/api/live/<id>/image", "source", "latencyMs", "reading" }`.
 
-The installation's daily allowance is given back unless a try-on went out that may have cost a credit. The per-client allowance is not given back.
+The installation's daily allowance is given back only when it is certain that no credit was charged, and only to the day it was taken from. The per-client allowance is not given back.
 
 Errors: as listed above, and 500.
 
 ### `GET /api/live/[id]`
 
-Reads one try. If it is running, it asks Clothsy once.
+Reads one try. If it is running, it asks Clothsy once. After a temporary failure the try stays running with the same paid try-on, for up to 30 minutes after it started.
 
 Success: **200** `LiveTry`.
 

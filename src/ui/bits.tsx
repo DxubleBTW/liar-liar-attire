@@ -52,7 +52,7 @@ export function EvidenceRow({ finding }: { finding: Finding }) {
         </p>
         <p>{finding.headline}</p>
         <p className="text-[0.95rem] text-soft">{finding.because}</p>
-        <p className="mt-1 text-sm text-soft tabular-nums">{size ? `${size}. ` : ""}{Math.round(finding.confidence * 100)}% sure</p>
+        <p className="mt-1 text-sm text-soft tabular-nums">{[size, finding.outcome === "unchecked" ? "" : `${Math.round(finding.confidence * 100)}% sure`].filter(Boolean).join(". ")}</p>
       </div>
     </li>
   );

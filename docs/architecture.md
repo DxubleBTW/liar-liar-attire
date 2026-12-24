@@ -71,7 +71,7 @@ How they are kept apart:
 
 - **`DATA_DIR`, or `./.data` when it is unset** (`getStore()` in `server/store/index.ts`, `createFileStore()` in `server/store/file-store.ts`):
   - `blobs/<sha256>.jpg|png`: picture bytes, named by their SHA-256.
-  - `records/<collection>/<id>.json`: JSON records. The collections in use are `audits`, `ledger` (one record, `credits`), `live-tries`, `private-blobs` (markers for shopper photos and results) and `daily-caps` (`live-tries`).
+  - `records/<collection>/<id>.json`: JSON records. The collections in use are `audits`, `ledger` (one record, `credits`), `live-tries`, `private-blobs` (markers for shopper photos and results) and `daily-caps` (`live-tries`) and `audit-keys` (who may change an audit, as SHA-256 only).
   - `live/first-test/`: the photos, results and `report.html` that `first-live-test` writes.
 - **`assets/replay/`**: `index.json` and `<sha256>.jpg|png`, written by `save-replay`.
 - **`src/sample/data/*.json` and `public/sample/*.jpg`**: the sample audits, built by `scripts/build-sample.ts`.

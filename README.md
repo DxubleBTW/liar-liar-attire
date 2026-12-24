@@ -79,6 +79,7 @@ npx tsx eval/blind.ts products 7002 40
 
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
 - It does not check sleeves, necklines or collars.
+- On the test shirt, it often misses a change that is only in the width (18 of 25 missed), the print surface (10 of 25) or the color (10 of 25). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
 - It cannot check a length on a photo that ends above the hem.
 - Results on fictional people may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.

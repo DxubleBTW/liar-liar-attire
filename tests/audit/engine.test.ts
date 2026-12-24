@@ -186,8 +186,7 @@ describe("engine failures", () => {
     expect(statusOf(a)).toEqual({ "m1-blocks-1": "done", [`m1-${P0}-1`]: "failed", [`m1-${P1}-1`]: "done" });
   });
 
-  // BUG src/server/engine.ts:90: measure() throwing on unreadable result bytes escapes advance(), so the run stays queued and blocks the audit.
-  it.fails("stores a result it cannot read as failed and goes on with the others", async () => {
+  it("stores a result it cannot read as failed and goes on with the others", async () => {
     const provider = fake({ outcome: (id) => success(id === `m1-${P0}-1` ? new Uint8Array([1, 2, 3, 4]) : RESULT) });
     const { engine } = setup(provider);
     await engine.create(input({ productIds: [P0, P1] }));
@@ -217,8 +216,7 @@ describe("engine failures", () => {
     expect(stateOf((await engine.get("audit-test"))!, "m1-blocks-1")).toEqual(kept);
   });
 
-  // BUG src/server/engine.ts:134: two advance() calls each pick the same queued run before either writes, so start() is called twice.
-  it.fails("does not start the same run twice when two advance calls overlap", async () => {
+  it("does not start the same run twice when two advance calls overlap", async () => {
     const provider = fake({ slow: () => true });
     const { engine } = setup(provider);
     await engine.create(input());
@@ -280,8 +278,7 @@ describe("engine storage", () => {
     for (const image of images) expect(await store.blobs.get(image)).toBeNull();
   });
 
-  // BUG src/server/engine.ts:149: pictures are shared by hash, so removing one audit deletes another audit's identical pictures.
-  it.fails("keeps pictures another audit still uses", async () => {
+  it("keeps pictures another audit still uses", async () => {
     const { engine, store } = setup(fake());
     await engine.create(input({ id: "audit-one" }));
     await engine.create(input({ id: "audit-two" }));

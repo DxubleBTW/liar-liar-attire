@@ -14,7 +14,13 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "build:sample": "tsx scripts/build-sample.ts",
+    "first-live-test": "tsx --env-file-if-exists=.env scripts/first-live-test.ts",
+    "live-check": "tsx --env-file-if-exists=.env scripts/live-check.ts",
+    "save-replay": "tsx --env-file-if-exists=.env scripts/save-replay.ts",
+    "check:audit": "tsx --env-file-if-exists=.env scripts/check.ts"
   },
   "dependencies": {
     "clothsy-ai": "^0.1.1",

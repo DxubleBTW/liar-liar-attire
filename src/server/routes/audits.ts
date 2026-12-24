@@ -82,6 +82,9 @@ export const advanceAudit = (app: App) => (request: Request, params: Promise<IdP
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
     try {
+      // Live checks are paid for and driven from the command line. A page only watches them.
+      const watched = await app.engine.get(id);
+      if (watched?.mode === "live") return json({ audit: watched });
       return json({ audit: await app.engine.advance(id, ADVANCE_MS) });
     } catch (error) {
       if (error instanceof AuditMissing) return noAudit();

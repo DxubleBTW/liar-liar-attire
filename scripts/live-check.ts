@@ -6,4 +6,4 @@ import { runLiveCheck } from "@/cli/live-check";
 import { realWiring } from "@/cli/live-session";
 import { nodeTerminal, systemClock } from "@/cli/terminal";
 
-process.exitCode = await runLiveCheck(process.argv.slice(2), { terminal: nodeTerminal(), clock: systemClock, env: process.env, cwd: process.cwd(), wiring: realWiring });
+process.exitCode = await runLiveCheck(process.argv.slice(2), { terminal: nodeTerminal(), clock: systemClock, env: process.env, cwd: process.cwd(), wiring: realWiring(process.env) });

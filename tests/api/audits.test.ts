@@ -172,6 +172,19 @@ describe("audits from create to done", () => {
   });
 });
 
+describe("live checks", () => {
+  it("are only watched by the page: advancing one starts and changes nothing", async () => {
+    const start = vi.fn(succeeding(await jpeg()).start);
+    const app = makeApp({ ...succeeding(await jpeg()), mode: "live", start });
+    const audit = await app.engine.create({ name: "Paid check", mode: "live", productIds: ["halfmoon-logo-tee"], personIds: ["m1"] });
+    const res = await advanceAudit(app)(request(`/api/audits/${audit.id}/advance`, { method: "POST" }), params({ id: audit.id }));
+    expect(res.status).toBe(200);
+    expect(AuditReplySchema.parse(await res.json()).audit).toEqual(audit);
+    expect(await app.engine.get(audit.id)).toEqual(audit);
+    expect(start).not.toHaveBeenCalled();
+  });
+});
+
 describe("the sample audits", () => {
   it("can be read and exported", async () => {
     const app = makeApp(null);

@@ -3,7 +3,7 @@
  * long audit with short requests and a closed tab loses nothing.
  */
 import { randomBytes } from "node:crypto";
-import { AuditSchema, isDone, type Audit, type ContentHash, type GarmentRef, type Mode, type Override, type Run, type RunState } from "@/core/domain";
+import { AuditSchema, isDone, type Audit, type ContentHash, type GarmentRef, type Mode, type Override, type Reading, type Run, type RunState } from "@/core/domain";
 import { shirtRun } from "@/core/audit";
 import { THRESHOLDS_VERSION } from "@/core/detector/thresholds";
 import { createDesign, SHIRT_VERSION, type DesignId } from "@/core/shirt/design";
@@ -117,7 +117,15 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
     const image = await store.blobs.put(outcome.bytes, outcome.mime);
     const photo = await photos.photo(run.personId);
     if (!photo) return setRun(audit.id, run.id, { status: "failed", finishedAt, failure: noPhoto });
-    const reading = await measure(run.garment, outcome.bytes, photo.bytes, await shirtPicture(audit, run.personId));
+    const shirt = await shirtPicture(audit, run.personId);
+    let reading: Reading;
+    try {
+      reading = await measure(run.garment, outcome.bytes, photo.bytes, shirt);
+    } catch (error) {
+      // One picture that will not open must not stop the rest of the check. The original bytes stay in the store.
+      console.error(`Could not measure run ${run.id} of audit ${audit.id}`, error);
+      return setRun(audit.id, run.id, { status: "failed", finishedAt, failure: { ...unreadable, creditSpent: outcome.source.mode === "live" } });
+    }
     return setRun(audit.id, run.id, { status: "done", startedAt, finishedAt, latencyMs: outcome.latencyMs, image, source: outcome.source, reading });
   }
 
@@ -258,4 +266,5 @@ async function picturesInUse(store: Store, exceptId: string): Promise<Set<Conten
 }
 
 const noPhoto = { kind: "bad-image", message: "The photo for this person is no longer here.", retryable: false, creditSpent: false } as const;
+const unreadable = { kind: "bad-image", message: "The try-on picture that came back could not be read, so nothing was checked.", retryable: false } as const;
 const notConfigured = { kind: "not-configured", message: "No try-on key is set up here, so nothing was sent and nothing was spent.", retryable: false, creditSpent: false } as const;

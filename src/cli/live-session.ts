@@ -4,10 +4,11 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Clothsy, DEFAULT_BASE_URL } from "clothsy-ai";
+import { Clothsy } from "clothsy-ai";
 import { z } from "zod";
 import { personInfo } from "@/core/people";
 import { CREDIT_PLAN, type CreditLedger, type CreditPurpose, type TryOnProvider, type TryOnRequest } from "@/server/contracts";
+import { resultHostsOf } from "@/server/app";
 import { createLedger } from "@/server/ledger";
 import type { fetchImage } from "@/server/net/safe-fetch";
 import { createLiveProvider } from "@/server/providers/live";
@@ -43,11 +44,11 @@ export interface LiveWiring {
   fetchResult?: typeof fetchImage;
 }
 
-export const realWiring: LiveWiring = {
+export const realWiring = (env: Record<string, string | undefined>): LiveWiring => ({
   makeClient: (apiKey) => new Clothsy({ apiKey }),
-  // Same host list as the web app, so both download results from the same place.
-  resultHosts: [new URL(DEFAULT_BASE_URL).hostname],
-};
+  // Same host list as the web app, so both download results from the same places.
+  resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
+});
 
 /** Everything a tool run needs from outside. */
 export interface ToolDeps {

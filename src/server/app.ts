@@ -3,6 +3,7 @@
  * make as many as they like. The app's own instance lives in app-instance.ts.
  */
 import { isIP } from "node:net";
+import path from "node:path";
 import { Clothsy, DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
 import { AuditSchema, type Audit } from "@/core/domain";
@@ -15,6 +16,7 @@ import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
 import { createPhotoSource, type PhotoSource } from "./photos";
 import { createLiveProvider } from "./providers/live";
+import { createReplayPack } from "./replay-pack";
 import { createReplayProvider } from "./providers/replay";
 import { createSimulatedProvider } from "./providers/simulated";
 import { createDailyCap, createRateLimiter, type DailyCap, type RateLimiter } from "./rate-limit";
@@ -110,13 +112,15 @@ export function createApp(options: AppOptions): App {
   const ledger = createLedger(store.records, { budget: budget ?? 0, now });
   const privateBlobs = createPrivateBlobs(store, ledger);
 
+  const replayPack = createReplayPack(path.join(process.cwd(), "assets", "replay"));
+
   const choose = (audit: Audit): TryOnProvider | null => {
     if (audit.mode === "simulated") {
       const scenario = audit.scenario ?? "first";
       return createSimulatedProvider({ plan: (r) => ({ lies: fibsFor(scenario, r.personId, r.garment), harmless: photoOf(r.personId), seed: seedOf(r.personId) }) });
     }
-    // No replay pack ships yet, so every replay try reports that there is no saved result.
-    if (audit.mode === "replay") return createReplayProvider({ blobs: store.blobs, find: async () => null });
+    // Real results saved in assets/replay. Until the first live test there are none, and every try says so.
+    if (audit.mode === "replay") return createReplayProvider(replayPack);
     // Live audits start from the command line only, where the cost is shown and confirmed.
     return null;
   };

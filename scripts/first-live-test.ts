@@ -6,4 +6,4 @@ import { runFirstLiveTest } from "@/cli/first-live-test";
 import { realWiring } from "@/cli/live-session";
 import { nodeTerminal, systemClock } from "@/cli/terminal";
 
-process.exitCode = await runFirstLiveTest(process.argv.slice(2), { terminal: nodeTerminal(), clock: systemClock, env: process.env, cwd: process.cwd(), wiring: realWiring });
+process.exitCode = await runFirstLiveTest(process.argv.slice(2), { terminal: nodeTerminal(), clock: systemClock, env: process.env, cwd: process.cwd(), wiring: realWiring(process.env) });

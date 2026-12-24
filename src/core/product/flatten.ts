@@ -53,14 +53,16 @@ export const wornSheet = (image: Raster, cal: Calibration, box: Parameters<typeo
 
 /**
  * The same samples from the real drawing. Each one averages a small square, as a camera would.
- * With a stretch, the drawing is pulled down from the shoulder first.
+ * With a stretch, the drawing is pulled down from the shoulder first. With a zoom, it is scaled around the middle of the box.
  */
-export function drawnSheet(flat: Raster, scale: number, box: Parameters<typeof sheet>[0], stretch = 1): Sheet {
+export function drawnSheet(flat: Raster, scale: number, box: Parameters<typeof sheet>[0], stretch = 1, zoom = { wide: 1, tall: 1 }): Sheet {
+  const [midX, midY] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
   const half = Math.max(1, Math.round((STEP * scale) / 2));
   return sheet(box, (gx, gy) => {
     let [r, g, b, a] = [0, 0, 0, 0];
-    const cx = Math.round(gx * scale);
-    const cy = Math.round((BODY.shoulderY + (gy - BODY.shoulderY) / stretch) * scale);
+    const [x0, y0] = [midX + (gx - midX) / zoom.wide, midY + (gy - midY) / zoom.tall];
+    const cx = Math.round(x0 * scale);
+    const cy = Math.round((BODY.shoulderY + (y0 - BODY.shoulderY) / stretch) * scale);
     for (let y = cy - half; y < cy + half; y++) {
       for (let x = cx - half; x < cx + half; x++) {
         if (x < 0 || y < 0 || x >= flat.width || y >= flat.height) continue;

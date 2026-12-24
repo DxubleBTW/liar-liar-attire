@@ -131,3 +131,47 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
   const [left, right] = [edge(-1), edge(1)];
   return left === null || right === null ? null : { left, right, y };
 }
+
+/** Up to this color difference two pictures show the same thing. */
+const SAME = 2;
+
+/**
+ * Left and right edge on one line, found without knowing the fabric's color: walking out from the middle, the shirt ends
+ * where the picture goes back to what the photo showed. The old clothes only count when the garment has no such color.
+ * A slimmed body leaves wall where the photo had the person, so there we walk back in for as long as we see wall.
+ */
+export function widthFromPhoto(image: Raster, before: Raster, center: Point, dyes: readonly Dye[], light: Parameters<typeof divide>[1], reach: number): Width | null {
+  const y = Math.round(center.y);
+  const lab = (from: Raster, x: number): Oklab | null => {
+    const colors = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => pixelAt(from, x + dx, y + dy))).filter((c): c is NonNullable<typeof c> => c !== null);
+    return colors.length < 9 ? null : linearToOklab(...divide([0, 1, 2].map((i) => colors.reduce((s, c) => s + c[i]!, 0) / 9) as unknown as Parameters<typeof divide>[0], light));
+  };
+  const run = Math.max(4, Math.round(image.width * 0.006));
+  const clothes = lab(before, center.x);
+  const alike = clothes !== null && nearest(clothes, dyes) < 9;
+  const edge = (dir: 1 | -1): number | null => {
+    let same = 0;
+    for (let d = Math.round(reach * 0.15); d < reach; d++) {
+      const [now, then] = [lab(image, center.x + dir * d), lab(before, center.x + dir * d)];
+      if (!now || !then) return null;
+      const outside = dyeDistance(now, then) < SAME && !(alike && dyeDistance(then, clothes) < 9);
+      same = outside ? same + 1 : 0;
+      if (same < run) continue;
+      let at = d - run + 1;
+      // The old clothes reach right up to this point, in a color the garment has too. It may have ended before them.
+      const [inside, worn] = [lab(image, center.x + dir * (at - 4)), lab(before, center.x + dir * (at - 4))];
+      if (alike && inside && worn && dyeDistance(inside, worn) < SAME) return null;
+      const wall = lab(image, center.x + dir * (d - 1));
+      for (let k = at - 1, strange = 0; wall && k > 0 && strange < 3; k--) {
+        const [seen, old] = [lab(image, center.x + dir * k), lab(before, center.x + dir * k)];
+        // Shaded white fabric can look like wall. Where the photo shows wall as well, the walk out has already decided.
+        if (seen && old && dyeDistance(seen, wall) < SAME && dyeDistance(old, wall) > 2 * SAME) [at, strange] = [k, 0];
+        else strange++;
+      }
+      return center.x + dir * at;
+    }
+    return null;
+  };
+  const [left, right] = [edge(-1), edge(1)];
+  return left === null || right === null ? null : { left, right, y };
+}

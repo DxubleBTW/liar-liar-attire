@@ -13,14 +13,20 @@ import { registered } from "./registration";
 import { STEP, drawnSheet, dyeDistance, dyesOf, labAt, labsOf, middle, wornSheet, type Dye, type Sheet } from "./flatten";
 import { bestMatch, bestShape, contrast, type Match, type Window } from "./match";
 import { judgeOutfit } from "./outfit";
-import { trousersOf, walkToHem, widthAt, type HemWalk } from "./outline";
+import { drawnNeckband, readNeckband, shadeDistance } from "./neckband";
+import { trousersOf, walkToHem, widthAt, widthFromPhoto, type HemWalk, type Width } from "./outline";
 import { judgeWorn } from "./worn";
 
-/** Tolerances for simulated pictures. These have not been validated on live results. */
+/** Tolerances set on simulated pictures. The neckband, the emblem's height and the photo outline were set on our first real try-ons too. */
 export const PRODUCT_LIMITS = {
   /** Lightness counts for 60 percent here, because shade changes it most. Honest pictures stayed under 2.5. */
   color: 4.5,
   colorMajor: 9,
+  /** Above this we say "close" instead of "matches". */
+  colorClose: 2.5,
+  /** A neckband is small and sits in the chin's shade. Honest ones stayed under 6. A grey one that came out white scored 8, a navy one 24. */
+  neckband: 7,
+  neckbandMajor: 14,
   /** Percent of the garment's length. */
   length: 6,
   lengthMajor: 14,
@@ -28,6 +34,10 @@ export const PRODUCT_LIMITS = {
   width: 6,
   /** Sparse rows with this much disagreement often include an arm or the wall. */
   widthSpread: 0.2,
+  /** Typical disagreement between lines when the outline is read against the photo. */
+  photoSpread: 0.03,
+  /** Loose fabric: on our first real try-ons all six tops hung 3 to 7 percent wider than the test shirt at the waist. */
+  widthLoose: 10,
   /** A wide grid alone can be a loose fit. Check the original hem before trusting its height. */
   stretch: 5,
   /** Compare blurred regions. Small changes in light and facial detail are normal. */
@@ -40,8 +50,17 @@ export const PRODUCT_LIMITS = {
   /** Share of patterned tiles that must agree. */
   tilesAgree: 0.6,
   logoFit: 0.55,
-  /** Allow two samples of registration error before calling an emblem displaced. */
+  /** Allow two samples of registration error sideways before calling an emblem displaced. */
   logoShift: 2,
+  /** On real try-ons every chest print, stripes and checks too, sat 3 to 7 samples higher than on the test shirt: the whole top rode up. */
+  logoRise: 7,
+  /** How far we look for it. */
+  logoReach: 12,
+  /** Width against height of an emblem, compared with the product. Honest ones stayed under 1.12, our first two real ones came out at 1.25 and 1.34. */
+  logoAspect: 1.15,
+  logoAspectMajor: 1.25,
+  /** The drawing, scaled the same way, may fit this much worse at most. Otherwise something else happened to the emblem. */
+  logoFitLoss: 0.03,
   /** A nearly symmetric design can match either way. Require a clear advantage for the reflection. */
   mirrorGain: 0.05,
   /** Ink can soften at the edges. A solid part should keep its color. */
@@ -146,7 +165,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const color = judgeColor(cal, drawn, worn, recipe, shift);
   const findings = [
     place,
-    color,
+    withNeckband(color, image, before, cal, drawing),
     length,
     judgeOutline(image, before, cal, palette, drawing),
     judgePrint(cal, sheets, worn, drawing, shift, color.outcome === "changed"),
@@ -193,12 +212,36 @@ function judgeColor(cal: Calibration, drawn: Sheet, worn: Sheet, recipe: readonl
   if (!worst) return unchecked("color", "No clean area of the fabric was in view.", { tolerance: L.color });
   const base = { measured: worst.off, expected: 0, tolerance: L.color, confidence: sureness(worst.off, L.color) };
   if (worst.off <= L.color) {
-    return finding("color", { outcome: "ok", severity: "none", headline: "The color matches the product.", because: `With this person's light removed, the largest difference is ${worst.off.toFixed(1)}. The test shirt on the same person told us what white looks like here.`, regions: [], ...base });
+    const close = worst.off > L.colorClose;
+    return finding("color", {
+      outcome: "ok", severity: "none", headline: close ? "The color is close to the product." : "The color matches the product.",
+      because: `With this person's light removed, ${close ? `the ${nameOf(worst.dye.lab)} is a little ${shiftWords(worst.lab, worst.dye.lab)}: ${worst.off.toFixed(1)} color units. We flag it from ${L.color}.` : `the largest difference is ${worst.off.toFixed(1)}.`} The test shirt on the same person told us what white looks like here.`,
+      regions: [], ...base,
+    });
   }
   return finding("color", {
     outcome: "changed", severity: worst.off >= L.colorMajor ? "major" : "minor", headline: `The ${nameOf(worst.dye.lab)} came out ${shiftWords(worst.lab, worst.dye.lab)}.`,
     because: `It is ${worst.off.toFixed(0)} color units away from the product drawing, with this person's light already removed. Under ${L.color} is hard to see.`,
     regions: [boxQuad(cal, worn)], ...base,
+  });
+}
+
+/** The neckband is too small to move the fabric's average, so it is read on its own. The worse of the two leads. */
+function withNeckband(color: Finding, image: Raster, before: Raster, cal: Calibration, drawing: ProductDrawing): Finding {
+  if (cal.bent.color) return color;
+  const want = drawnNeckband(drawing.flat, drawing.scale);
+  const seen = want && readNeckband(image, before, cal);
+  if (!want || !seen) return color;
+  const off = shadeDistance(seen.lab, want);
+  if (off <= L.neckband) return color;
+  const [is, was] = [nameOf(seen.lab), nameOf(want)];
+  const came = is === was ? shiftWords(seen.lab, want) : is;
+  const major = off >= L.neckbandMajor;
+  if (color.outcome === "changed" && (color.severity === "major" || !major)) return { ...color, because: `${color.because} The neckband also came out ${came}.`, regions: [...color.regions, seen.quad] };
+  return finding("color", {
+    outcome: "changed", severity: major ? "major" : "minor", headline: `The neckband came out ${came}.`,
+    because: `On the product it is ${was}. The strip under the neck is ${off.toFixed(0)} color units away from the drawing, with shade allowed for.`,
+    measured: off, expected: 0, tolerance: L.neckband, confidence: sureness(off, L.neckband), regions: [seen.quad],
   });
 }
 
@@ -276,6 +319,7 @@ function judgeOutline(image: Raster, before: Raster, cal: Calibration, palette: 
   const tolerance = L.width;
   if (palette.length === 0) return unchecked("silhouette", "We could not learn the garment's colors in this picture.", { tolerance });
   const reach = Math.round(image.width * 0.34);
+  const photo = (): Finding | null => outlineFromPhoto(image, before, cal, palette, hemY, reach);
   // An arm in front of the shirt would pass for its edge, so those lines are skipped.
   const free = (gy: number): boolean => [0.1, 0.3, 0.5, 0.7, 0.9].every((t) => !cal.covered(cal.span.left + (cal.span.right - cal.span.left) * t, gy));
   const rows = [560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960, 1000, 1040].filter((gy) => gy < hemY - 120 && free(gy)).flatMap((gy) => {
@@ -291,26 +335,57 @@ function judgeOutline(image: Raster, before: Raster, cal: Calibration, palette: 
     const shirt = edge && edge.left <= from + 3 && edge.right >= to - 3 ? edge : null;
     return worn ? [{ worn, own, shirt, gy }] : [];
   });
-  if (rows.length < 3) return unchecked("silhouette", "The garment's edge is hard to tell from the background or the arms.", { tolerance });
+  if (rows.length < 3) return photo() ?? unchecked("silhouette", "The garment's edge is hard to tell from the background or the arms.", { tolerance });
   const wide = (w: { left: number; right: number }): number => w.right - w.left;
   // A garment can hang wider than the body in it, never narrower.
   const against = rows.flatMap((r) => (r.own && wide(r.own) > 0 ? [wide(r.worn) / wide(r.own)] : []));
   const slim = against.length >= 3 ? (median(against) - 1) * 100 : 0;
   // The test shirt has the same cut, so on the same body it is the honest width.
   const besideShirt = rows.flatMap((r) => (r.shirt ? [wide(r.worn) / wide(r.shirt)] : []));
-  if (besideShirt.length < 3 && slim > -tolerance) return unchecked("silhouette", "We could not see the edges of the test shirt on this person, so there is nothing to compare the width with.", { tolerance });
+  if (besideShirt.length < 3 && slim > -tolerance) return photo() ?? unchecked("silhouette", "We could not see the edges of the test shirt on this person, so there is nothing to compare the width with.", { tolerance });
   const lower = rows.flatMap(r => r.gy >= 840 && r.shirt ? [wide(r.worn) / wide(r.shirt)] : []);
   // Arms can merge with pale sleeves. The lower torso is clear of both.
   const reliable = lower.length >= 4 ? lower : besideShirt;
   if (reliable.length < 6 && Math.max(...reliable) - Math.min(...reliable) > L.widthSpread &&
       reliable.some(ratio => Math.abs(ratio - 1) <= tolerance / 100)) {
-    return unchecked("silhouette", "Different parts of the outline gave conflicting widths.", { tolerance });
+    return photo() ?? unchecked("silhouette", "Different parts of the outline gave conflicting widths.", { tolerance });
   }
-  const off = reliable.length >= 3 ? (median(reliable) - 1) * 100 : slim;
+  const byColor = outlineFinding(reliable.length >= 3 ? (median(reliable) - 1) * 100 : slim, rows[0]!.worn, rows.at(-1)!.worn);
+  // Pale stripes on a white wall can fool the color edge. The untouched photo is the better witness when it sees an honest outline.
+  const second = byColor.outcome === "changed" ? photo() : null;
+  return second?.outcome === "ok" ? second : byColor;
+}
+
+/** A white test shirt on a pale wall has no color edge. The untouched photo still tells where the shirt ends, for both pictures alike. */
+function outlineFromPhoto(image: Raster, before: Raster, cal: Calibration, palette: readonly Dye[], hemY: number, reach: number): Finding | null {
+  const rows = [720, 760, 800, 840, 880, 920, 960, 1000, 1040, 1080, 1120, 1160, 1200].filter((gy) => gy < hemY - 60).flatMap((gy) => {
+    const center = cal.at(BODY.center, gy);
+    const [from, to] = [cal.at(cal.span.left, gy).x, cal.at(cal.span.right, gy).x];
+    // An edge found inside the printed squares is no edge.
+    const [worn, shirt] = ([[image, palette], [cal.image, SHIRT_DYES]] as const).map(([picture, dyes]) => {
+      const w = widthFromPhoto(picture, before, center, dyes, cal.light(BODY.center, gy), reach);
+      return w && w.left <= from && w.right >= to ? w : null;
+    });
+    return worn && shirt ? [{ gy, worn, ratio: (worn.right - worn.left) / (shirt.right - shirt.left), sides: [(center.x - worn.left) / (center.x - shirt.left), (worn.right - center.x) / (shirt.right - center.x)] }] : [];
+  });
+  if (rows.length < 5) return null;
+  // An arm that touches the shirt hides one side of a line and only ever adds width. So a narrow quarter of all sides is enough for slimming.
+  const sides = rows.flatMap((r) => r.sides);
+  const slim = (quantile(sides, 0.25) - 1) * 100;
+  if (slim < -L.width) return outlineFinding(slim, rows[0]!.worn, rows.at(-1)!.worn);
+  // Below the elbows the arms hang free of the shirt.
+  const free = rows.filter((r) => r.gy >= 840).map((r) => r.ratio);
+  if (free.length < 4) return null;
+  const typical = median(free);
+  if (median(free.map((v) => Math.abs(v - typical))) > L.photoSpread) return null;
+  return outlineFinding((typical - 1) * 100, rows[0]!.worn, rows.at(-1)!.worn, L.widthLoose);
+}
+
+function outlineFinding(off: number, top: Width, bottom: Width, loose: number = L.width): Finding {
+  const tolerance = off > 0 ? loose : L.width;
   const size = Math.abs(off);
   const base = { measured: off, expected: 0, tolerance, confidence: sureness(size, tolerance) };
   if (size <= tolerance) return finding("silhouette", { outcome: "ok", severity: "none", headline: "The torso width matches.", because: "The measured width is within the allowed range for this person.", regions: [], ...base });
-  const [top, bottom] = [rows[0]!.worn, rows.at(-1)!.worn];
   return finding("silhouette", {
     outcome: "changed", severity: size >= L.widthMajor ? "major" : "minor", headline: off < 0 ? `The preview slimmed the outline by ${size.toFixed(0)} percent.` : `The garment looks ${size.toFixed(0)} percent wider than it is.`,
     because: off < 0 ? "The torso looks narrower than expected on this person." : "It is wider than the test shirt says this garment can be on this body.",
@@ -448,10 +523,10 @@ function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, log
   const worn = wornSheet(image, cal, box);
   const quad: Quad = [cal.at(logo.x, logo.y), cal.at(logo.x + logo.w, logo.y), cal.at(logo.x + logo.w, logo.y + logo.h), cal.at(logo.x, logo.y + logo.h)];
   const inner: Window = { c: 4, r: 4, w: drawn.cols - 8, h: drawn.rows - 8 };
-  const direct = bestMatch(drawn, worn, inner, 6);
+  const direct = bestMatch(drawn, worn, inner, L.logoReach);
   if (!direct) return unchecked("logo", "Something covers the place where the emblem belongs.", { tolerance });
   const left = contrast(worn, inner) / Math.max(1, contrast(drawn, inner));
-  const shape = direct.fit < tolerance && left > 0.3 ? bestShape(drawn, worn, inner, 6) : null;
+  const shape = direct.fit < tolerance && left > 0.3 ? bestShape(drawn, worn, inner, L.logoReach) : null;
   const match = shape && shape.fit >= 0.7 ? shape : direct;
   const base = { measured: match.fit, expected: 1, tolerance, confidence: sureness(match.fit, tolerance) };
   if (match.fit >= tolerance && left > 0.12) {
@@ -465,13 +540,23 @@ function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, log
       because: "The emblem matches the drawing better when flipped from left to right.",
       regions: [quad], ...base,
     });
-    const moved = Math.hypot(match.dc, match.dr) > L.logoShift;
+    // On fabric of another color the ink is hard to tell apart. The color check speaks then.
+    const shaped = recolored ? null : proportions(drawing, box, drawn, worn, inner, match);
+    const aspect = shaped ? shaped.wide / shaped.tall : 1;
+    if (shaped && Math.max(aspect, 1 / aspect) > L.logoAspect) return finding("logo", {
+      outcome: "changed", severity: Math.max(aspect, 1 / aspect) >= L.logoAspectMajor ? "major" : "minor",
+      headline: aspect > 1 ? "The emblem was stretched sideways." : "The emblem was squeezed.",
+      because: `It came out ${percent(shaped.wide, "wider", "narrower")} and ${percent(shaped.tall, "taller", "shorter")} than on the product.`,
+      regions: [quad], ...base,
+    });
+    const moved = Math.abs(match.dc) > L.logoShift || Math.abs(match.dr) > L.logoRise;
     const detail = emblemDetail(drawn, worn, match, recolored);
-    if (moved || detail) return finding("logo", {
+    if (moved || detail === "changed") return finding("logo", {
       outcome: "changed", severity: "major", headline: moved ? "The emblem moved." : "Part of the emblem changed.",
       because: moved ? "The emblem sits away from its place on the product." : "A section of the emblem no longer has the same shape or ink color.",
       regions: [quad], ...base,
     });
+    if (detail === "unsure") return unchecked("logo", "Part of it does not match the drawing here. That can be a fold or a small change, so look at it yourself.", { tolerance, regions: [quad] });
     return finding("logo", { outcome: "ok", severity: "none", headline: "The emblem is intact.", because: `Its shape agrees ${Math.round(match.fit * 100)} percent with the product drawing.`, regions: [], ...base });
   }
   const gone = left < 0.3;
@@ -482,22 +567,69 @@ function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, log
   });
 }
 
-/** Compare solid ink and nearby background separately so a missing small part cannot hide in a good overall score. */
-function emblemDetail(drawn: Sheet, worn: Sheet, match: Match, recolored: boolean): boolean {
+const percent = (scale: number, more: string, less: string): string => {
+  const n = Math.round(Math.abs(scale - 1) * 100);
+  return n === 0 ? `no ${more}` : `${n} percent ${scale > 1 ? more : less}`;
+};
+
+/** How far the ink reaches, in samples. An edge sample that is half ink counts half. */
+function inkBox(s: Sheet): { wide: number; tall: number } | null {
+  const fabric = dyesOf([...labsOf(s)])[0];
+  if (!fabric) return null;
+  const off = Array.from({ length: s.rows * s.cols }, (_, i) => {
+    const v = labAt(s, i % s.cols, Math.floor(i / s.cols));
+    return v ? dyeDistance(v, fabric.lab) : 0;
+  });
+  const ink = quantile(off, 0.95);
+  if (ink < L.logoColor) return null;
+  const reach = (lines: number, along: number, at: (line: number, i: number) => number): number | null => {
+    const strength = Array.from({ length: lines }, (_, line) => {
+      const best = Array.from({ length: along }, (_, i) => clamp(off[at(line, i)]! / ink, 0, 1)).sort((x, y) => y - x);
+      return (best[1]! + best[2]!) / 2;
+    });
+    const full = strength.flatMap((v, i) => (v > 0.6 ? [i] : []));
+    const [first, last] = [full[0], full.at(-1)];
+    if (first === undefined || last === undefined || first === 0 || last === lines - 1) return null;
+    return last - first - 1 + strength[first]! + strength[first - 1]! + strength[last]! + strength[last + 1]!;
+  };
+  const [wide, tall] = [reach(s.cols, s.rows, (c, i) => i * s.cols + c), reach(s.rows, s.cols, (r, i) => r * s.cols + i)];
+  return wide && tall ? { wide, tall } : null;
+}
+
+/** Width and height of the worn emblem against the drawing's. Null when the drawing, scaled like that, fits clearly worse: then something else changed. */
+function proportions(drawing: ProductDrawing, box: Parameters<typeof drawnSheet>[2], drawn: Sheet, worn: Sheet, inner: Window, match: Match): { wide: number; tall: number } | null {
+  const [want, seen] = [inkBox(drawn), inkBox(worn)];
+  if (!want || !seen) return null;
+  const zoom = { wide: seen.wide / want.wide, tall: seen.tall / want.tall };
+  const scaled = bestMatch(drawnSheet(drawing.flat, drawing.scale, box, 1, zoom), worn, inner, L.logoReach);
+  return scaled && scaled.fit > match.fit - L.logoFitLoss ? zoom : null;
+}
+
+/**
+ * Compare solid ink and nearby background separately so a missing small part cannot hide in a good overall score.
+ * A part that is really gone or redrawn fits nowhere near its place. One that fits a sample away may only sit in a fold.
+ */
+function emblemDetail(drawn: Sheet, worn: Sheet, match: Match, recolored: boolean): "same" | "changed" | "unsure" {
+  let unsure = false;
   const fabric = dyesOf([...labsOf(drawn)])[0];
-  if (!fabric) return false;
+  if (!fabric) return "same";
   // A new background dye belongs to the fabric check. The ink still has to match the drawing.
   const background = recolored ? dyesOf([...labsOf(worn)])[0] ?? fabric : fabric;
   for (let r = 5; r + 4 <= drawn.rows - 4; r += 2) for (let c = 5; c + 6 <= drawn.cols - 4; c += 3) {
-    let wrong = 0;
-    for (let y = r; y < r + 4; y++) for (let x = c; x < c + 6; x++) {
-      const a = labAt(drawn, x, y), b = labAt(worn, x + match.dc, y + match.dr);
-      if (!a || !b || dyeDistance(a, b) < L.logoColor) continue;
-      if (dyeDistance(a, fabric.lab) > 18 || dyeDistance(b, background.lab) > 18) wrong++;
-    }
-    if (wrong >= L.logoPart) return true;
+    const wrongAt = (dx: number, dy: number): boolean => {
+      let wrong = 0;
+      for (let y = r; y < r + 4; y++) for (let x = c; x < c + 6; x++) {
+        const a = labAt(drawn, x, y), b = labAt(worn, x + match.dc + dx, y + match.dr + dy);
+        if (!a || !b || dyeDistance(a, b) < L.logoColor) continue;
+        if (dyeDistance(a, fabric.lab) > 18 || dyeDistance(b, background.lab) > 18) wrong++;
+      }
+      return wrong >= L.logoPart;
+    };
+    if (!wrongAt(0, 0)) continue;
+    if ([-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => wrongAt(dx, dy)))) return "changed";
+    unsure = true;
   }
-  return false;
+  return unsure ? "unsure" : "same";
 }
 
 // ------------------------------------------------------------------ helpers

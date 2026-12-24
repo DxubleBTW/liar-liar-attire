@@ -92,9 +92,17 @@ describe("when the evidence is too weak", () => {
     expect(of(r, "length").outcome).toBe("unchecked");
     expect(of(r, "print").outcome).toBe("unchecked");
   });
-  it("does not guess an outline when the wall has the fabric's own color", () => {
-    const cream = person(1, {}, [], ["#f4efe2", "#f1ecde"]);
-    expect(of(read(cream, "boxy-block-tee"), "silhouette").outcome).toBe("unchecked");
+  it("finds the outline of a white test shirt on a light grey wall, where the photo shows what is wall", () => {
+    const pale = person(1, { noise: 1, gradient: 0.05 }, [], ["#ebebed", "#e4e4e6"]);
+    for (const id of ["harbor-stripe-tee", "halfmoon-logo-tee"] as const) expect(of(read(pale, id), "silhouette").outcome, id).toBe("ok");
+    expect(of(read(pale, "halfmoon-logo-tee", [{ kind: "narrow", factor: 0.85 }]), "silhouette")).toMatchObject({ outcome: "changed" });
+  });
+  it("does not call an honest outline changed when the wall has the fabric's own color", () => {
+    for (const wall of [["#f4efe2", "#f1ecde"], ["#fbfaf6", "#f6f5f1"]] as const) {
+      const p = person(1, {}, [], wall);
+      for (const id of ["boxy-block-tee", "harbor-stripe-tee"] as const) expect(of(read(p, id), "silhouette").outcome, id).not.toBe("changed");
+      expect(of(read(p, "harbor-stripe-tee", [{ kind: "narrow", factor: 0.85 }]), "silhouette").outcome).toBe("changed");
+    }
   });
 });
 
@@ -146,6 +154,45 @@ describe("local changes and framing", () => {
     expect(of(r, "logo").outcome).toBe("changed");
   });
 
+  /** The emblem slides over plain fabric by this many garment units. */
+  function slid(up: number): Reading {
+    const original = productRaster("halfmoon-logo-tee", SCALE);
+    const rows = Math.round(up * SCALE);
+    return edited("halfmoon-logo-tee", (x, y, data, i) => {
+      if (x < 260 || x > 390 || y < 178 - rows || y > 310) return;
+      const from = 4 * ((y + rows) * original.width + x);
+      data.set(y + rows <= 312 ? original.data.subarray(from, from + 4) : [15, 91, 94, 255], i);
+    });
+  }
+  it("allows a top that rides a little higher on the body than the test shirt did", () => {
+    expect(of(slid(40), "logo")).toMatchObject({ outcome: "ok" });
+  });
+  it("still spots an emblem that slid far up the chest", () => {
+    expect(of(slid(88), "logo")).toMatchObject({ outcome: "changed", headline: "The emblem moved." });
+  });
+
+  /** The emblem, scaled around its middle. */
+  function stretched(wide: number, tall: number): Finding {
+    const original = productRaster("halfmoon-logo-tee", SCALE);
+    const [cx, cy] = [325, 243];
+    return of(edited("halfmoon-logo-tee", (x, y, data, i) => {
+      if (x < 240 || x > 410 || y < 160 || y > 330) return;
+      const from = 4 * (Math.round(cy + (y - cy) / tall) * original.width + Math.round(cx + (x - cx) / wide));
+      data.set(original.data.subarray(from, from + 4), i);
+    }), "logo");
+  }
+  it("spots an emblem that was stretched, and says by how much", () => {
+    const logo = stretched(1.16, 0.84);
+    expect(logo).toMatchObject({ outcome: "changed", severity: "major", headline: "The emblem was stretched sideways." });
+    expect(logo.because).toMatch(/1[4-9] percent wider and 1[3-8] percent shorter/);
+  });
+  it("spots an emblem that was squeezed", () => {
+    expect(stretched(0.88, 1.06)).toMatchObject({ outcome: "changed", severity: "minor", headline: "The emblem was squeezed." });
+  });
+  it("lets a small difference in proportions pass", () => {
+    expect(stretched(1.03, 0.98).outcome).toBe("ok");
+  });
+
   it("spots a reversed moon above unchanged bars", () => {
     const original = productRaster("halfmoon-logo-tee", SCALE);
     const r = edited("halfmoon-logo-tee", (x, y, data, i) => {
@@ -163,14 +210,15 @@ describe("local changes and framing", () => {
     expect(of(r, "logo").outcome).toBe("ok");
   });
 
-  it.each(["red", "missing bar", "rectangle"])("checks the emblem for %s", (edit) => {
+  // A filled corner is as small as a fold. Then we ask for a look, and never call the emblem intact.
+  it.each([["red", "changed"], ["missing bar", "changed"], ["rectangle", "unchecked"]])("checks the emblem for %s", (edit, outcome) => {
     const r = edited("halfmoon-logo-tee", (x, y, data, i) => {
       if (x < 260 || x > 390 || y < 178 || y > 310) return;
       if (edit === "red" && data[i]! > 160) data.set([255, 0, 0], i);
       if (edit === "missing bar" && y >= 298) data.set([15, 91, 94], i);
       if (edit === "rectangle" && y < 257) data.set(x > 305 && x < 345 ? [207, 238, 224] : [15, 91, 94], i);
     });
-    expect(of(r, "logo").outcome).toBe("changed");
+    expect(of(r, "logo").outcome).toBe(outcome);
   });
 
   it("spots modest slimming on pale stripes", () => {

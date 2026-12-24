@@ -5,5 +5,6 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "coverage/**", "next-env.d.ts", ".worktrees/**", ".notes/**", ".data/**"]),
+  { rules: { "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", ignoreRestSiblings: true }] } },
+  globalIgnores([".next/**", "out/**", "coverage/**", "next-env.d.ts", ".worktrees/**", ".notes/**", ".data/**", ".data-e2e/**", "test-results/**", "playwright-report/**"]),
 ]);

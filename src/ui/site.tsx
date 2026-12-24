@@ -10,10 +10,10 @@ export const Mark = ({ className = "size-8" }: { className?: string }) => (
 );
 
 const LINKS = [
-  { href: "/audits/sample-update", label: "Sample check" },
-  { href: "/shop", label: "Sample shop" },
-  { href: "/shirt", label: "Test shirt" },
-  { href: "/method", label: "How we measure" },
+  { href: "/audits/sample-update", label: "Sample check", short: "Check" },
+  { href: "/shop", label: "Sample shop", short: "Shop" },
+  { href: "/shirt", label: "Test shirt", short: "Shirt" },
+  { href: "/method", label: "How we measure", short: "Method" },
 ];
 
 export function SiteHeader() {
@@ -26,7 +26,7 @@ export function SiteHeader() {
         </Link>
         <nav aria-label="Main" className="-mx-2 flex flex-wrap items-center text-[0.98rem]">
           {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="flex min-h-11 items-center px-2 underline-offset-4 hover:underline md:px-3">{l.label}</Link>
+            <Link key={l.href} href={l.href} className="flex min-h-11 items-center px-2 underline-offset-4 hover:underline md:px-3"><span className="sm:hidden">{l.short}</span><span className="hidden sm:inline">{l.label}</span></Link>
           ))}
         </nav>
       </div>

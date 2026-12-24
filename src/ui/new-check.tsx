@@ -61,7 +61,7 @@ export function NewCheck({ products, people, baseline }: { products: readonly Ch
             <label key={id} className={`relative block border-[3px] has-focus-visible:outline-3 has-focus-visible:outline-violet ${who.includes(id) ? "border-ink" : "border-transparent hover:border-line"}`}>
               <input type="checkbox" className="absolute left-2 top-2 z-10 size-5 accent-ink" checked={who.includes(id)} onChange={() => setWho(toggle(who, id))} />
               <span className="relative block aspect-[2/3]"><Image src={photoUrl(id)} alt="" fill sizes="150px" className="object-cover" /></span>
-              <span className="block bg-sheet px-2 py-1.5 font-semibold leading-tight">{personInfo(id).name}<span className="block text-sm font-normal text-soft">{personInfo(id).label}</span></span>
+              <span className="block bg-sheet px-1.5 py-1.5 text-[0.9rem] font-semibold leading-tight sm:px-2 sm:text-base">{personInfo(id).name}<span className="block text-sm font-normal text-soft">{personInfo(id).label}</span></span>
             </label>
           ))}
         </div>

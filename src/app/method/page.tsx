@@ -94,8 +94,8 @@ export default function MethodPage() {
 
       <section className="mt-16 bg-sheet py-16" aria-labelledby="results">
         <div className="wrap">
-          <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had someone else try to fool it</h2>
-          <p className="mt-4 max-w-[66ch]">A second author wrote picture generators without seeing how our checker works. Then we ran the checker on them. <strong>Every picture here is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder.</p>
+          <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had a second AI try to fool it</h2>
+          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture here is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder.</p>
           <div className="mt-6"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
           {now.length > 0 ? (
             <>

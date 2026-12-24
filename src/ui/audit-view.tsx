@@ -36,7 +36,7 @@ export function AuditView({ audit: loaded, baseline, products }: { audit: Audit;
       <div className="wrap pt-10">
         <div className="flex flex-wrap items-center gap-3">
           <span className="stamp">{audit.mode === "simulated" ? "Simulated" : audit.mode === "replay" ? "Saved Clothsy results" : "Live Clothsy results"}</span>
-          <span className="text-[0.95rem] text-soft">Checked {when(audit.createdAt)}</span>
+          <span className="text-[0.95rem] text-soft">{sample ? "Sample date" : "Checked"} {when(audit.createdAt)}</span>
         </div>
         <h1 className="mt-3 text-[clamp(2.1rem,4.6vw,3.8rem)]">{audit.name}</h1>
         {audit.mode === "simulated" ? (
@@ -169,7 +169,7 @@ function DriftList({ drifts, audit, baseline, nameOf }: { drifts: readonly CellD
     <section className="wrap mt-12" aria-labelledby="drift">
       <h2 id="drift" className="text-3xl">{drifts.length ? "What changed since the last check" : "Nothing changed since the last check"}</h2>
       <p className="mt-2 max-w-[68ch] text-soft">
-        Compared with <Link className="underline" href={`/audits/${baseline.id}`}>{baseline.name}</Link>, checked {when(baseline.createdAt)}.{" "}
+        Compared with <Link className="underline" href={`/audits/${baseline.id}`}>{baseline.name}</Link>{isSampleId(audit.id) ? ", sample date " : ", checked "}{when(baseline.createdAt)}.{" "}
         {drifts.length ? `${worse.length} got worse, ${better.length} got better.` : "Every preview has the same verdict as before."}
       </p>
       <ul className="mt-6 grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">

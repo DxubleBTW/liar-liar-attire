@@ -10,7 +10,7 @@ import { createPhotoSource } from "@/server/photos";
 import { createReplayProvider } from "@/server/providers/replay";
 import { createReplayPack, REPLAY_INDEX_FILE, ReplayIndexSchema } from "@/server/replay-pack";
 import { createFileStore } from "@/server/store/file-store";
-import { fakeClock, fakeClothsy, fakeTerminal, readyEnv, tempDir, toolDeps, type FakeClock, type FakeClothsy } from "./fakes";
+import { busiestMinute, fakeClock, fakeClothsy, fakeTerminal, readyEnv, tempDir, toolDeps, type FakeClock, type FakeClothsy } from "./fakes";
 
 const PLAN = ["--products", "harbor-stripe-tee", "--people", "p1", "--repeats", "1", "--purpose", "demo", "--name", "Halfmoon live check"];
 const GO = [...PLAN, "--organizers-approved=yes", "--go"];
@@ -107,6 +107,117 @@ describe("live check", () => {
     for (const args of [["--products", "nope", "--people", "p1", "--purpose", "demo", "--name", "x"], [...PLAN.slice(0, 6), "--purpose", "fun", "--name", "x"], ["--bogus"]]) {
       expect(await liveCheck(args).done).toBe(2);
     }
+  });
+});
+
+const readAudit = async (id: string) => AuditSchema.parse(await createFileStore(dataDir).records.read("audits", id));
+
+describe("live check: price", () => {
+  it("a create that may have gone out is priced as may cost, and the question never says 0", async () => {
+    fake.failCreates = { status: 500, text: "busy" };
+    expect(await liveCheck(GO, { answers: ["yes"] }).done).toBe(1);
+    fake.failCreates = null;
+    const again = liveCheck(GO, { answers: ["yes"] });
+    expect(await again.done).toBe(0);
+    expect(again.terminal.lines).toContain("Cost: 2 credits for 2 try-ons.");
+    expect(again.terminal.lines).toContain("2 of these may already be paid. If so, Clothsy charges nothing more.");
+    expect(again.terminal.questions).toEqual(["Type yes to spend up to 2 credits: "]);
+    expect(fake.charged).toBe(2);
+  });
+});
+
+describe("live check: rechecks", () => {
+  it("keeps round 1 audit ids as they were", () => {
+    // Worked out before rounds existed.
+    expect(AUDIT_ID).toBe("live-8a430b726488f2557533");
+    expect(liveAuditId({ name: "Halfmoon live check", productIds: ["harbor-stripe-tee"], personIds: ["p1"], repeats: 1, round: 1 })).toBe(AUDIT_ID);
+    expect(liveAuditId({ name: "Halfmoon live check", productIds: ["harbor-stripe-tee"], personIds: ["p1"], repeats: 1, round: 2 })).toBe(`${AUDIT_ID}-r2`);
+  });
+
+  it("a renamed check says its pictures are reused and how old they are, and spends nothing without asking", async () => {
+    expect(await liveCheck(GO, { answers: ["yes"] }).done).toBe(0);
+    clock.at += 3 * 86_400_000;
+    const renamed = liveCheck(["--products", "harbor-stripe-tee", "--people", "p1", "--purpose", "demo", "--name", "Renamed", "--organizers-approved=yes", "--go"], { answers: [] });
+    expect(await renamed.done).toBe(0);
+    expect(renamed.terminal.lines).toContain("Cost: 0 credits. All 2 try-ons are already paid for, so nothing will be spent.");
+    expect(renamed.terminal.lines.some((l) => /^2 of the 2 pictures are reused from earlier checks\. The oldest was made on 2026-12-24 15:00:\d\d UTC\.$/.test(l))).toBe(true);
+    expect(renamed.terminal.lines).toContain("To buy every picture again, run with --round 2.");
+    expect(renamed.terminal.questions).toEqual([]);
+    expect(fake.charged).toBe(2);
+  });
+
+  it("round 2 buys every picture again and is compared with its baseline", async () => {
+    expect(await liveCheck(GO, { answers: ["yes"] }).done).toBe(0);
+    const second = liveCheck([...GO, "--round", "2", "--baseline", AUDIT_ID], { answers: ["yes"] });
+    expect(await second.done).toBe(0);
+    expect(second.terminal.lines).toContain("Round 2 buys every picture again, so you can see what changed since round 1.");
+    expect(second.terminal.questions).toEqual(["Type yes to spend 2 credits: "]);
+    expect(fake.charged).toBe(4);
+    const audit = await readAudit(`${AUDIT_ID}-r2`);
+    expect(audit.mode).toBe("live");
+    expect(audit.baselineId).toBe(AUDIT_ID);
+    expect(audit.runs.every(isDone)).toBe(true);
+    // Round 1 is left as it was.
+    expect((await readAudit(AUDIT_ID)).baselineId).toBeNull();
+    // The replay pack only plays back round 1 keys, so a later round is not saved under a key nobody would ask for.
+    const saved = saveReplay([`${AUDIT_ID}-r2`]);
+    expect(await saved.done).toBe(1);
+    expect(saved.terminal.errors).toContain(`Audit ${AUDIT_ID}-r2 is round 2 of a recheck. The replay pack only plays back round 1, so nothing was saved.`);
+  });
+
+  it("refuses a baseline that does not exist or is not live, and sends nothing", async () => {
+    await createFileStore(dataDir).records.write("audits", SAMPLE_FIRST.id, SAMPLE_FIRST);
+    const missing = liveCheck([...GO, "--round", "2", "--baseline", "live-nope"], { answers: ["yes"] });
+    expect(await missing.done).toBe(2);
+    expect(missing.terminal.errors).toContain("There is no audit live-nope to compare with.");
+    const simulated = liveCheck([...GO, "--round", "2", "--baseline", SAMPLE_FIRST.id], { answers: ["yes"] });
+    expect(await simulated.done).toBe(2);
+    expect(simulated.terminal.errors).toContain(`Audit ${SAMPLE_FIRST.id} is simulated. A recheck can only be compared with a live audit.`);
+    expect(fake.createCalls).toBe(0);
+  });
+
+  it("rejects a round that is not a whole number of 1 or more", async () => {
+    for (const round of ["0", "-1", "1.5", "two"]) expect(await liveCheck([...PLAN, "--round", round]).done).toBe(2);
+  });
+});
+
+describe("live check: carrying on", () => {
+  it("puts try-ons that failed as retryable back in the queue, prices them and says how many", async () => {
+    fake.failCreates = { status: 429, text: "slow down" };
+    expect(await liveCheck(GO, { answers: ["yes"] }).done).toBe(1);
+    expect(fake.charged).toBe(0);
+    fake.failCreates = null;
+    const again = liveCheck(GO, { answers: ["yes"] });
+    expect(await again.done).toBe(0);
+    expect(again.terminal.lines).toContain("2 failed try-ons can be tried again, so they are back in the plan.");
+    expect(again.terminal.lines).toContain("Cost: 2 credits for 2 try-ons.");
+    expect(again.terminal.questions).toEqual(["Type yes to spend 2 credits: "]);
+    expect(fake.charged).toBe(2);
+    expect((await readAudit(AUDIT_ID)).runs.every(isDone)).toBe(true);
+  });
+
+  it("lists failures that cannot be retried with their reason", async () => {
+    fake.failCreates = { status: 402, text: "no credits" };
+    expect(await liveCheck(GO, { answers: ["yes"] }).done).toBe(1);
+    fake.failCreates = null;
+    const again = liveCheck(GO, { answers: ["yes"] });
+    expect(await again.done).toBe(1);
+    expect(again.terminal.lines).toContain("These try-ons failed and cannot be tried again:");
+    expect(again.terminal.lines).toContain('  "blocks" test shirt on Person A, try 1: The Clothsy account has no credits left. Add credits, then try again.');
+    expect(again.terminal.lines).toContain("Nothing is left to do, so nothing will be sent.");
+    expect(again.terminal.questions).toEqual([]);
+    expect(fake.charged).toBe(0);
+  });
+});
+
+describe("live check: polling", () => {
+  it("with four try-ons running, never polls more than 45 times in a minute", async () => {
+    fake.pollsUntilDone = 15;
+    const args = ["--products", "harbor-stripe-tee,halfmoon-logo-tee,orchard-check-top", "--people", "p1,p3", "--purpose", "demo", "--name", "Busy", "--organizers-approved=yes", "--go"];
+    expect(await liveCheck(args, { answers: ["yes"] }).done).toBe(0);
+    expect(fake.charged).toBe(8);
+    expect(fake.pollTimes.length).toBeGreaterThanOrEqual(8 * 15);
+    expect(busiestMinute(fake.pollTimes)).toBeLessThanOrEqual(45);
   });
 });
 

@@ -107,10 +107,10 @@ async function plan(options: { go: boolean; approved: boolean }, deps: ToolDeps,
       return 1;
     }
     term.out("");
-    term.out("Nothing was sent. Run again with --go to spend the credits.");
+    term.out(cost.toPay === 0 ? "Nothing was sent. Run again with --go to carry on. Nothing will be spent." : "Nothing was sent. Run again with --go to spend the credits.");
     return 0;
   }
-  if (!(await confirmSpend(term, cost.toPay, stoppers))) return 1;
+  if (!(await confirmSpend(term, cost, stoppers))) return 1;
 
   return run(pairs, deps, session, term);
 }

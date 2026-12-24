@@ -14,6 +14,7 @@ import { readReplayIndex, REPLAY_INDEX_FILE, replayFileName, type ReplayPackEntr
 import { createFileStore } from "@/server/store/file-store";
 import { isName, sha256Hex } from "@/server/store/memory-store";
 import { loadPhoto } from "./first-live-test";
+import { roundOfAuditId } from "./live-check";
 import { readSettings } from "./live-session";
 import { errorText, type Terminal } from "./terminal";
 
@@ -76,6 +77,12 @@ async function save(auditId: string, deps: SaveReplayDeps): Promise<number> {
   const audit = AuditSchema.parse(raw);
   if (audit.mode !== "live") {
     term.err(`Audit ${auditId} is ${audit.mode}, not live. Only real Clothsy results go into the replay pack.`);
+    return 1;
+  }
+  // Replay looks pictures up by round 1 keys, so a later round's pictures could never be played back.
+  const round = roundOfAuditId(auditId);
+  if (round > 1) {
+    term.err(`Audit ${auditId} is round ${round} of a recheck. The replay pack only plays back round 1, so nothing was saved.`);
     return 1;
   }
 

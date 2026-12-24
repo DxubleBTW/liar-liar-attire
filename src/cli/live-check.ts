@@ -8,20 +8,25 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { PRODUCTS } from "@/catalog/products";
 import { matrix, progress, verdictCounts } from "@/core/audit";
-import type { Audit, Run } from "@/core/domain";
+import { AuditSchema, type Audit, type Failure, type Run } from "@/core/domain";
 import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, personInfo } from "@/core/people";
-import type { CreditPurpose, TryOnRequest } from "@/server/contracts";
-import { createEngine, newRuns, type NewAudit } from "@/server/engine";
+import type { CreditPurpose } from "@/server/contracts";
+import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
 import { garmentInput, titleOf } from "@/server/garments";
 import { createPhotoSource } from "@/server/photos";
-import { loadPhoto, POLL_MS } from "./first-live-test";
-import { confirmSpend, costOf, describePerson, isPurpose, moneyLines, openSession, readPhotoSources, type ToolDeps } from "./live-session";
+import type { RoundedRequest } from "@/server/providers/request-key";
+import { loadPhoto } from "./first-live-test";
+import { confirmSpend, costOf, dateTime, describePerson, isPurpose, moneyLines, openSession, readPhotoSources, reuseOf, type ToolDeps } from "./live-session";
+import { createPollPacer, pollGap } from "./poll-pace";
 import { errorText, redacting, type Terminal } from "./terminal";
 
-const USAGE = 'Usage: npm run live-check -- --products a,b --people p1,p2 --repeats 1 --purpose demo --name "..." [--organizers-approved=yes] [--go]';
+const USAGE =
+  'Usage: npm run live-check -- --products a,b --people p1,p2 --repeats 1 --purpose demo --name "..." [--round 2 --baseline <audit id>] [--organizers-approved=yes] [--go]';
 /** How long one engine step works before we show progress and wait. */
 const STEP_MS = 10_000;
 const MAX_REPEATS = 3;
+/** Rechecks per plan. A cap keeps a typo such as --round 20000 from looking like a plan. */
+export const MAX_ROUND = 99;
 const KNOWN_PEOPLE = new Set([...FICTIONAL_PEOPLE, ...DRAWN_PEOPLE].map((p) => p.id));
 /** Where the web app runs with npm run dev. */
 export const APP_ADDRESS = "http://localhost:3000";
@@ -32,6 +37,10 @@ export interface LiveCheckPlan {
   personIds: string[];
   repeats: number;
   purpose: CreditPurpose;
+  /** 1 for the first check. Each later round buys every picture again. */
+  round: number;
+  /** The live audit this one is compared with, or null. */
+  baselineId: string | null;
   go: boolean;
   approved: boolean;
 }
@@ -50,7 +59,7 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
     args: [...args],
     options: {
       products: { type: "string" }, people: { type: "string" }, repeats: { type: "string" }, purpose: { type: "string" },
-      name: { type: "string" }, go: { type: "boolean" }, "organizers-approved": { type: "string" },
+      name: { type: "string" }, round: { type: "string" }, baseline: { type: "string" }, go: { type: "boolean" }, "organizers-approved": { type: "string" },
     },
     strict: true,
     allowPositionals: false,
@@ -67,16 +76,52 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
   if (!isPurpose(purpose)) throw new WrongInput("--purpose must be one of: first-test, calibration, demo, products, reserve.");
   const name = (values.name ?? "").trim();
   if (name.length === 0 || name.length > 120) throw new WrongInput("--name must be 1 to 120 characters.");
-  return { name, productIds, personIds, repeats: Number(repeatsText), purpose, go: values.go === true, approved: values["organizers-approved"] === "yes" };
+  const roundText = values.round ?? "1";
+  if (!/^\d+$/.test(roundText) || Number(roundText) < 1 || Number(roundText) > MAX_ROUND) throw new WrongInput(`--round must be a whole number from 1 to ${MAX_ROUND}.`);
+  const baselineId = values.baseline?.trim() ?? null;
+  if (baselineId !== null && !AuditSchema.shape.id.safeParse(baselineId).success) throw new WrongInput("--baseline must be the id of an audit, such as live-8a430b726488f2557533.");
+  return {
+    name, productIds, personIds, repeats: Number(repeatsText), purpose, round: Number(roundText), baselineId,
+    go: values.go === true, approved: values["organizers-approved"] === "yes",
+  };
 }
 
 /** Same plan, same id: a second run finds the audit the first one started. */
-export function liveAuditId(plan: Pick<LiveCheckPlan, "name" | "productIds" | "personIds" | "repeats">): string {
+export function liveAuditId(plan: Pick<LiveCheckPlan, "name" | "productIds" | "personIds" | "repeats"> & { round?: number }): string {
   const text = JSON.stringify(["v1", plan.name, plan.productIds, plan.personIds, plan.repeats]);
-  return `live-${createHash("sha256").update(text).digest("hex").slice(0, 20)}`;
+  const id = `live-${createHash("sha256").update(text).digest("hex").slice(0, 20)}`;
+  const round = plan.round ?? 1;
+  // Round 1 keeps the id it always had, so audits started before rounds existed are still found.
+  return round > 1 ? `${id}-r${round}` : id;
+}
+
+/** The round a live-check audit id belongs to. 1 for any other id. */
+export function roundOfAuditId(id: string): number {
+  const found = /^live-[a-f0-9]{20}-r(\d+)$/.exec(id)?.[1];
+  return found === undefined ? 1 : Number(found);
 }
 
 const waitingRuns = (audit: Audit): Run[] => audit.runs.filter((r) => r.state.status === "queued" || r.state.status === "running");
+const runningCount = (audit: Audit): number => audit.runs.filter((r) => r.state.status === "running").length;
+const failureOf = (run: Run): Failure | null => (run.state.status === "failed" ? run.state.failure : null);
+
+/** "Harbor Stripe Tee on Person A, try 1", so a shop worker knows which try-on is meant. */
+function runLabel(run: Run): string {
+  const garment =
+    run.garment.kind === "product" ? (PRODUCTS.find((p) => p.id === run.garment.id)?.name ?? run.garment.id)
+    : run.garment.kind === "test-shirt" ? `"${run.garment.id}" test shirt`
+    : "plain control shirt";
+  return `${garment} on ${personInfo(run.personId).name}, try ${run.repeat}`;
+}
+
+/** Why the baseline cannot be used, or null when it can. */
+async function baselineProblem(engine: Engine, baselineId: string, ownId: string): Promise<string | null> {
+  if (baselineId === ownId) return "An audit cannot be compared with itself.";
+  const baseline = await engine.get(baselineId);
+  if (!baseline) return `There is no audit ${baselineId} to compare with.`;
+  if (baseline.mode !== "live") return `Audit ${baselineId} is ${baseline.mode}. A recheck can only be compared with a live audit.`;
+  return null;
+}
 
 export async function runLiveCheck(args: readonly string[], deps: ToolDeps): Promise<number> {
   let plan: LiveCheckPlan;
@@ -100,18 +145,38 @@ export async function runLiveCheck(args: readonly string[], deps: ToolDeps): Pro
 
 async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnType<typeof openSession>, term: Terminal): Promise<number> {
   const photos = createPhotoSource({ uploads: null, assets: path.join(deps.cwd, "assets", "people") });
-  const engine = createEngine({ store: session.store, photos, provider: () => session.provider(), purpose: plan.purpose, now: () => deps.clock.now() });
+  const engine = createEngine({ store: session.store, photos, provider: () => session.provider(), purpose: plan.purpose, now: () => deps.clock.now(), round: plan.round });
   const id = liveAuditId(plan);
-  const input: NewAudit = { id, name: plan.name, mode: "live", productIds: plan.productIds, personIds: plan.personIds, repeats: plan.repeats };
+  const input: NewAudit = { id, name: plan.name, mode: "live", productIds: plan.productIds, personIds: plan.personIds, repeats: plan.repeats, baselineId: plan.baselineId };
   const existing = await engine.get(id);
   if (existing && existing.mode !== "live") throw new Error(`Audit ${id} exists but is not a live audit, so it was left alone.`);
-  const toDo = existing ? waitingRuns(existing) : newRuns(input);
+  const baselineError = plan.baselineId === null ? null : await baselineProblem(engine, plan.baselineId, id);
+  if (baselineError) {
+    term.err(baselineError);
+    return 2;
+  }
+  if (existing && existing.baselineId !== plan.baselineId) {
+    term.err(`Audit ${id} was started ${existing.baselineId === null ? "without --baseline" : `with --baseline ${existing.baselineId}`}. Run it the same way to carry on.`);
+    return 2;
+  }
+  const failedRuns = existing ? existing.runs.filter((r) => failureOf(r) !== null) : [];
+  // Retryable failures cost nothing to resume when paid, and a new attempt when refunded. Both are in the price below.
+  const retryable = failedRuns.filter((r) => failureOf(r)?.retryable === true);
+  const stuck = failedRuns.filter((r) => failureOf(r)?.retryable === false);
+  const toDo = existing ? [...waitingRuns(existing), ...retryable] : newRuns(input);
   const address = `${APP_ADDRESS}/audits/${id}`;
 
   term.out(`Live check with Clothsy: "${plan.name}"`);
+  if (plan.round > 1) term.out(`Round ${plan.round} buys every picture again, so you can see what changed since round ${plan.round - 1}.`);
+  if (plan.baselineId !== null) term.out(`Compared with audit ${plan.baselineId}.`);
   if (existing) {
     const p = progress(existing);
     term.out(`Carrying on with audit ${id}: ${p.done} of ${p.total} try-ons finished, ${p.failed} failed.`);
+    if (retryable.length > 0) term.out(`${retryable.length} failed ${retryable.length === 1 ? "try-on" : "try-ons"} can be tried again, so ${retryable.length === 1 ? "it is" : "they are"} back in the plan.`);
+    if (stuck.length > 0) {
+      term.out("These try-ons failed and cannot be tried again:");
+      for (const run of stuck) term.out(`  ${runLabel(run)}: ${failureOf(run)?.message ?? ""}`);
+    }
   } else {
     term.out("Nothing has been sent yet.");
   }
@@ -138,16 +203,24 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   term.out(`Repeats: ${plan.repeats} per product and person.`);
   term.out("");
 
-  const requests: TryOnRequest[] = [];
+  const requests: RoundedRequest[] = [];
   for (const run of toDo) {
     const person = people.get(run.personId);
     if (!person) continue;
-    requests.push({ personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment), title: titleOf(run.garment), purpose: plan.purpose });
+    requests.push({
+      personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment), title: titleOf(run.garment), purpose: plan.purpose, round: plan.round,
+    });
   }
   const cost = await costOf(requests, session.ledger);
   const approvalNeeded = plan.personIds.some((p) => personInfo(p).kind === "fictional");
   for (const line of await moneyLines({ cost, purpose: plan.purpose, settings: session.settings, ledger: session.ledger, approved: plan.approved, approvalNeeded, stoppers })) {
     term.out(line);
+  }
+  // Old pictures must never pass for new evidence: say how many there are and how old the oldest is.
+  const reuse = await reuseOf(requests, session.ledger);
+  if (reuse.count > 0 && reuse.oldest !== null) {
+    term.out(`${reuse.count} of the ${cost.total} pictures are reused from earlier checks. The oldest was made on ${dateTime(reuse.oldest)}.`);
+    term.out(`To buy every picture again, run with --round ${plan.round + 1}.`);
   }
 
   if (!plan.go) {
@@ -158,14 +231,20 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
       return 1;
     }
     term.out("");
-    term.out("Nothing was sent. Run again with --go to spend the credits.");
+    term.out(cost.toPay === 0 ? "Nothing was sent. Run again with --go to carry on. Nothing will be spent." : "Nothing was sent. Run again with --go to spend the credits.");
     return 0;
   }
-  if (!(await confirmSpend(term, cost.toPay, stoppers))) return 1;
+  if (!(await confirmSpend(term, cost, stoppers))) return 1;
 
   if (!existing) await engine.create(input);
+  // Only after the yes: a failed run back in the queue is work the person agreed to pay for.
+  for (const run of retryable) await engine.retry(id, run.id);
   // The web app has no live provider, so opening the page now would mark the waiting try-ons as failed.
   term.out(`Keep ${address} closed until this finishes.`);
+  // Clothsy counts polls for the whole account. Each advance polls every running try-on once.
+  const pacer = createPollPacer(deps.clock);
+  const before = await engine.get(id);
+  await pacer.room(before ? runningCount(before) : 0);
   let audit = await engine.advance(id, STEP_MS);
   let shown = "";
   while (waitingRuns(audit).length > 0) {
@@ -173,7 +252,9 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
     const line = `${p.done} of ${p.total} try-ons finished, ${p.failed} failed.`;
     if (line !== shown) term.out(line);
     shown = line;
-    await deps.clock.sleep(POLL_MS);
+    const running = runningCount(audit);
+    await deps.clock.sleep(pollGap(running));
+    await pacer.room(running);
     audit = await engine.advance(id, STEP_MS);
   }
   report(audit, term, address);

@@ -161,7 +161,8 @@ describe("first live test: spending", () => {
     expect(await second.done).toBe(0);
     expect(fake.createCalls - before).toBe(0);
     expect(fake.charged).toBe(6);
-    expect(second.terminal.lines).toContain("Cost: 0 credits. 6 of the 6 try-ons are already paid for and will not be paid again.");
+    expect(second.terminal.lines).toContain("Cost: 0 credits. All 6 try-ons are already paid for, so nothing will be spent.");
+    expect(second.terminal.questions).toEqual([]);
     expect(second.terminal.lines.filter((l) => l.includes("Already paid for in an earlier run"))).toHaveLength(6);
     expect(await creditsUsed()).toBe(6);
   });

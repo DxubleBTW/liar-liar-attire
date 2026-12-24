@@ -13,6 +13,8 @@ All entries live in one record, `ledger/credits`. Every change goes through `rec
 
 Each entry is keyed by `requestKey()` (`providers/request-key.ts`): the SHA-256 of `["v1", person photo hash, garment picture hash, title, repeat]`. The same photos, title and repeat share one entry, whichever person id, garment id or purpose asks.
 
+A recheck with `live-check --round N` adds the round to the end of that list when N is 2 or more, so every picture is bought again. Round 1 keeps exactly the key it always had, so older ledgers and replay packs stay valid. The round is also in the audit id from round 2 on (`live-<hash>-r2`), and `--baseline <audit id>` names the live audit the recheck is compared with. `save-replay` refuses a round above 1, because replay only looks up round 1 keys.
+
 ### States
 
 | State | Meaning | Counts as used |
@@ -50,9 +52,17 @@ The key sent to Clothsy is `idempotencyKey(key, attempt)` in `server/contracts.t
 - A worker whose upload fails while another worker's create for the same entry is on its way.
 - A try-on that timed out, or whose picture failed to download for a temporary reason. A later check collects it.
 - An audit run that failed as retryable after 30 minutes (`TEMPORARY_LIMIT_MS` in `engine.ts`). `retry` resumes the same try-on.
-- A rerun of `first-live-test` or `live-check`. `costOf()` counts only requests with no entry or a refunded one, and finished pairs are reused.
+- A rerun of `first-live-test` or `live-check`. Finished pairs are reused, and a second `live-check` puts runs that failed as retryable back in the queue with `retry`. Failures that cannot be retried are listed with their reason and left alone.
 
 A new credit is used only for a new key, for a new attempt after a refund, or for a new attempt after a discard.
+
+### The price the tools show
+
+`costOf()` in `cli/live-session.ts` returns `{ total, toPay, unsure }`. `toPay` is the most that can be charged: requests with no entry, a `refunded` entry, a `discarded` entry, or a `reserved` entry with no try-on id. `unsure` counts that last kind: a create may have reached Clothsy before the run stopped. If it did, the same Idempotency-Key costs nothing more, and the plan says so in one line. A `spent` entry, or a `reserved` one with a try-on id, is surely paid for.
+
+The plan and the question show `toPay`. The question says "up to" when `unsure` is above 0. When `toPay` is 0 the tools say nothing will be spent and go on without a question. The budget check counts only `toPay - unsure`, because the ledger already counts unsure entries as used.
+
+`live-check` also says how many pictures in the plan are reused from earlier checks and when the oldest was made.
 
 ## What is discarded on delete
 
@@ -79,7 +89,7 @@ Deleting an audit (`DELETE /api/audits/[id]`) does not touch the ledger. It keep
 | Shopper try-ons per client | 3 in any 24 hours, in memory | `app.ts` |
 | Shopper try-ons per installation | 10 per UTC day, stored in `daily-caps/live-tries`. Given back when the try cost nothing. A damaged record lets nothing through. | `app.ts`, `server/rate-limit.ts` |
 | Runs in flight per audit | 4 | `IN_FLIGHT` in `engine.ts` |
-| Poll interval in the tools | one every 2 seconds | `POLL_MS` in `cli/first-live-test.ts` |
+| Poll interval in the tools | `first-live-test`: one every 2 seconds. `live-check`: 2 seconds per running try-on between rounds of polls, at least 2 seconds, and never more than 45 polls in any minute. Clothsy allows 60 a minute for the whole account. | `POLL_MS` in `cli/first-live-test.ts`, `cli/poll-pace.ts` |
 | Pending before a temporary timeout | 5 minutes | `PENDING_LIMIT_MS` in `providers/live.ts` |
 | Temporary problems before an audit run fails as retryable | 30 minutes | `TEMPORARY_LIMIT_MS` in `engine.ts` |
 

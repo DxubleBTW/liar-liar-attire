@@ -12,6 +12,7 @@ import { garmentInput, titleOf } from "./garments";
 import { imagesInLedger } from "./ledger";
 import { measure, type ShirtPicture } from "./measure";
 import type { PhotoSource } from "./photos";
+import type { RoundedRequest } from "./providers/request-key";
 import type { Store } from "./store/memory-store";
 
 export interface EngineOptions {
@@ -20,6 +21,8 @@ export interface EngineOptions {
   provider: (audit: Audit) => TryOnProvider | null;
   purpose?: CreditPurpose;
   now?: () => Date;
+  /** The recheck round. From round 2 on every try-on gets a new request key, so nothing is reused from earlier rounds. */
+  round?: number;
 }
 
 export interface NewAudit {
@@ -81,7 +84,7 @@ export function newRuns(input: NewAudit): Run[] {
   ]);
 }
 
-export function createEngine({ store, photos, provider, purpose = "demo", now = () => new Date() }: EngineOptions): Engine {
+export function createEngine({ store, photos, provider, purpose = "demo", now = () => new Date(), round }: EngineOptions): Engine {
   const load = async (id: string): Promise<Audit | null> => {
     const raw = await store.records.read(COLLECTION, id);
     return raw === null ? null : AuditSchema.parse(raw);
@@ -134,7 +137,8 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
       const photo = await photos.photo(run.personId);
       if (!photo) return setRun(audit.id, run.id, { status: "failed", finishedAt: startedAt, failure: noPhoto });
       const garmentImage = await garmentInput(run.garment);
-      const progress = await engine.start({ personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment), purpose });
+      const request: RoundedRequest = { personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment), purpose, ...(round === undefined ? {} : { round }) };
+      const progress = await engine.start(request);
       return await record(audit, run, startedAt, progress);
     } catch (error) {
       try {

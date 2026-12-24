@@ -98,3 +98,29 @@ it("exports the time a real picture was made, not the time we looked at it again
   const live = AuditSchema.parse({ ...audit({ productIds: [PLAIN_TEE], personIds: ["p1"], runs: [] }), mode: "live", runs: [{ ...run, state: { ...run.state, source: { mode: "live", tryOnId: "t1", capturedAt } } }] });
   expect(exportRows(live, { product: (id) => id, person: (id) => id })[0]?.capturedAt).toBe(capturedAt);
 });
+
+describe("pairs without a picture on one side", () => {
+  const pair = (runs: Audit["runs"]): Audit => audit({ productIds: [PLAIN_TEE], personIds: ["m1"], runs });
+  const good = pair([done("m1", PRODUCT(PLAIN_TEE), product())]);
+  const none = pair([failed("m1", PRODUCT(PLAIN_TEE))]);
+
+  it("are never counted as compared, better, worse or the same", () => {
+    for (const [before, after] of [[none, good], [good, none], [none, none]] as const) expect(compare(before, after)[0]?.drift).toBe("no-picture");
+  });
+
+  it("fail a build even when only worse previews should", () => {
+    expect(checkAudit(none, good, "worse")).toMatchObject({ passed: false, worse: 0, notFinished: 1 });
+  });
+
+  it("cannot be approved", () => {
+    const c = cell({ ...none, overrides: { [cellKey(PLAIN_TEE, "m1")]: { ...override("safe"), at: LATER } } }, PLAIN_TEE, "m1");
+    expect([c.final, c.override]).toEqual(["check", null]);
+  });
+});
+
+describe("checks of different kinds", () => {
+  it("are never compared with each other", () => {
+    const simulated = audit({ productIds: [PLAIN_TEE], personIds: ["m1"], runs: [done("m1", PRODUCT(PLAIN_TEE), product())] });
+    expect(compare({ ...simulated, mode: "replay" }, simulated)).toEqual([]);
+  });
+});

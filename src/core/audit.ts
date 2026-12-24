@@ -42,7 +42,7 @@ export function cell(audit: Audit, productId: string, personId: string): MatrixC
   const decision = waiting ? null : decide({ product: readingsOf(runs), shirt: shirtRun(audit, personId)?.state.reading ?? null, tries: runs.length, expect: checksFor(productId) });
   // A person may always hold a preview back. Approving one only counts for the finished pictures they looked at.
   const saved = audit.overrides[key] ?? null;
-  const outdated = saved !== null && saved.verdict !== "check" && (waiting || runs.some((r) => "finishedAt" in r.state && Date.parse(r.state.finishedAt) > Date.parse(saved.at)));
+  const outdated = saved !== null && saved.verdict !== "check" && (waiting || !runs.some(isDone) || runs.some((r) => "finishedAt" in r.state && Date.parse(r.state.finishedAt) > Date.parse(saved.at)));
   const override = outdated ? null : saved;
   return { key, productId, personId, runs, decision, override, setAside: outdated ? saved : null, final: override?.verdict ?? decision?.verdict ?? null };
 }
@@ -90,8 +90,11 @@ export function tally(audit: Audit, kind: "test-shirt" | "product"): FibCount[] 
 }
 
 // ------------------------------------------------------------------ recheck
-/** "waiting" is a pair whose new try-on has not finished. "gone" is a pair this check never asked for. */
-export type Drift = "worse" | "better" | "same" | "new" | "waiting" | "gone";
+/**
+ * "waiting" is a pair whose new try-on has not finished. "gone" is a pair this check never asked for.
+ * "no-picture" is a pair where every try failed, before or now, so there is nothing to compare.
+ */
+export type Drift = "worse" | "better" | "same" | "new" | "waiting" | "gone" | "no-picture";
 export interface CellDrift {
   key: string;
   productId: string;
@@ -103,15 +106,25 @@ export interface CellDrift {
   changes: { check: CheckId; before: Finding | null; after: Finding }[];
 }
 
-/** Compares our own verdicts, not the human ones: an override must not hide that the AI changed. */
+/** Pictures from a simulator, from storage and from a live engine are different evidence. Only like is compared with like. */
+export const sameKind = (a: Pick<Audit, "mode">, b: Pick<Audit, "mode">): boolean => a.mode === b.mode;
+
+const hasPicture = (c: MatrixCell): boolean => c.runs.some(isDone);
+
+/** Compares our own verdicts, not the human ones: an override must not hide that the AI changed. Empty for checks of different kinds. */
 export function compare(baseline: Audit, current: Audit): CellDrift[] {
+  if (!sameKind(baseline, current)) return [];
   const old = new Map(matrix(baseline).map((c) => [c.key, c]));
   const now = matrix(current);
   const drifts = now.map((c): CellDrift => {
     const was = old.get(c.key);
     old.delete(c.key);
     const [before, after] = [was?.decision?.verdict ?? null, c.decision?.verdict ?? null];
-    const drift: Drift = after === null ? "waiting" : before === null ? "new" : before === after ? "same" : isWorse(after, before) ? "worse" : "better";
+    const drift: Drift =
+      after === null ? "waiting"
+      : !hasPicture(c) || (was && before !== null && !hasPicture(was)) ? "no-picture"
+      : before === null ? "new"
+      : before === after ? "same" : isWorse(after, before) ? "worse" : "better";
     const earlier = was ? (leadRun(baseline, was)?.state.reading.findings ?? []) : [];
     const changes = (leadRun(current, c)?.state.reading.findings ?? []).flatMap((f) => {
       const prev = earlier.find((e) => e.check === f.check) ?? null;

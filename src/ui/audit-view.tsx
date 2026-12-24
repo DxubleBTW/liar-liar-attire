@@ -201,12 +201,13 @@ function DriftList({ drifts, audit, baseline, nameOf }: { drifts: readonly CellD
   const worse = drifts.filter((d) => d.drift === "worse");
   const better = drifts.filter((d) => d.drift === "better");
   const count = (drift: CellDrift["drift"]): number => drifts.filter((d) => d.drift === drift).length;
-  const [same, waiting, added, gone] = [count("same"), count("waiting"), count("new"), count("gone")];
+  const [same, waiting, added, gone, lost] = [count("same"), count("waiting"), count("new"), count("gone"), count("no-picture")];
   const compared = worse.length + better.length + same;
   const changed = worse.length + better.length > 0;
   // Pairs we could not compare are always named, so a small recheck never looks like a full one.
   const rest = [
     waiting ? `${waiting} not finished yet.` : "", added ? `${added} new, with nothing to compare.` : "", gone ? `${gone} from the last check not checked this time.` : "",
+    lost ? `${lost} could not be compared, because a picture never arrived.` : "",
   ].filter(Boolean).join(" ");
   const picture = (from: Audit, d: CellDrift): string | null => {
     const c = matrix(from).find((m) => m.key === d.key);
@@ -329,7 +330,7 @@ function Take({ audit, sample, canEdit }: { audit: Audit; sample: boolean; canEd
       </div>
       <p className="mt-3 max-w-[52ch] text-[0.95rem] text-soft">{sample ? "Decisions you make on this sample stay in this browser and are not part of the downloads." : canEdit ? "Anyone with the link can read this check. Only this browser can change decisions or delete it." : "You are reading a shared check. Only the browser that started it can change it."}</p>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>
+        {audit.mode === "replay" ? null : <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>}
         {canEdit && !asking ? <button type="button" className="btn btn-small btn-plain" onClick={() => setAsking(true)}>Delete this check</button> : null}
       </div>
       {asking ? (

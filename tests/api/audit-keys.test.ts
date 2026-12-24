@@ -95,9 +95,31 @@ describe("edit access", () => {
     expect(opened.headers.get("location")).toBe("/audits/live-check-1");
     expect(opened.headers.get("referrer-policy")).toBe("no-referrer");
     expect(await app.auditKeys.mayEdit("live-check-1", opened.headers.get("set-cookie")!.split(";")[0]!)).toBe(true);
+    const again = await unlockAudit(app)(request(`/api/audits/live-check-1/unlock?key=${link}`, "GET"), params({ id: "live-check-1" }));
+    expect(again.status, "an unlock link works once").toBe(403);
+    expect(opened.headers.get("set-cookie")).not.toContain(link);
     const wrong = await unlockAudit(app)(request("/api/audits/live-check-1/unlock?key=nope", "GET"), params({ id: "live-check-1" }));
     expect(wrong.status).toBe(403);
     expect(wrong.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("keeps the first browser's access after many command-line runs", async () => {
+    for (let i = 0; i < 12; i++) await app.auditKeys.issue(audit.id);
+    expect(await app.auditKeys.mayEdit(audit.id, cookie)).toBe(true);
+  });
+
+  it("never restarts a paid try-on from the web, where no price is shown", async () => {
+    await store.records.update("audits", audit.id, (value) => ({ ...(value as Audit), mode: "live", runs: [] }));
+    const res = await retryRun(app)(request(`/api/audits/${audit.id}/runs/x/retry`, "POST", { cookie }), params({ id: audit.id, run: "x" }));
+    expect(res.status).toBe(409);
+    expect(ApiErrorSchema.parse(await res.json()).error.message).toMatch(/command line/);
+  });
+
+  it("refuses to compare a check with one of another kind", async () => {
+    await store.records.update("audits", audit.id, (value) => ({ ...(value as Audit), mode: "live", runs: [] }));
+    const res = await createAudit(app)(request("/api/audits", "POST", { "content-type": "application/json" }, { name: "Again", mode: "simulated", scenario: "update", productIds: ["halfmoon-logo-tee"], personIds: ["m1"], baselineId: audit.id }));
+    expect(res.status).toBe(400);
+    expect(ApiErrorSchema.parse(await res.json()).error.message).toMatch(/same kind/);
   });
 
   it("forgets the key when the check is deleted", async () => {

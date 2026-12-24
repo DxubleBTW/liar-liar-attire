@@ -2,8 +2,8 @@
  * What a shop page asks before it shows a try-on. It fails closed: anything it cannot vouch for, including its
  * own errors, comes back as "photo" with HTTP 200, so the page shows the normal product photo.
  */
-import { cell } from "@/core/audit";
-import { isDone, type Audit } from "@/core/domain";
+import { cell, leadRun } from "@/core/audit";
+import type { Audit } from "@/core/domain";
 import type { GateReply } from "@/shared/api";
 import type { App } from "@/server/app";
 import { json, logError } from "@/server/http";
@@ -28,7 +28,8 @@ async function answer(app: App, query: URLSearchParams): Promise<GateReply> {
 
   const c = cell(audit, productId, personId);
   if (c.override?.verdict === "check") return photo(audit, `Held back by hand: ${c.override.note}`, "person");
-  const shown = c.runs.find(isDone);
+  // The same try the evidence page leads with, so shoppers see the picture that was judged.
+  const shown = leadRun(audit, c);
   if (!shown) return photo(audit, "There is no finished try-on for this pair yet, or it failed.");
   const image = app.sampleAudit(audit.id) ? `/sample/${shown.state.image}.jpg` : `/api/images/${shown.state.image}`;
   const show = (verdict: "safe" | "warn", reason: string, decidedBy: GateReply["decidedBy"]): GateReply => ({

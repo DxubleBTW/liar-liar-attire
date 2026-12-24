@@ -33,7 +33,7 @@ export default function Home() {
     <>
       <section className="grid lg:min-h-[min(calc(100svh-4.2rem),54rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
         <div className="flex flex-col justify-center gap-6 px-5 py-10 md:px-10 lg:py-12 lg:pl-[max(2.5rem,calc((100vw-80rem)/2))] lg:pr-14">
-          <h1 className="text-[clamp(2.6rem,5.4vw,4.9rem)]">Catch AI <span className="whitespace-nowrap">try-on</span> fibs before your customers&nbsp;do.</h1>
+          <h1 className="text-[clamp(2.6rem,5.4vw,4.9rem)] max-sm:min-h-[4lh]">Catch AI <span className="whitespace-nowrap">try-on</span> fibs before your customers&nbsp;do.</h1>
           <p className="max-w-[46ch] text-xl leading-normal">
             Liar Liar Attire shows online clothing shops where AI try-on changes a garment, so they know which previews to show, label or hold back.
           </p>

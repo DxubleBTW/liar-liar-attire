@@ -4,8 +4,8 @@
  */
 import { parseArgs } from "node:util";
 import { PRODUCTS } from "@/catalog/products";
-import { compare, matrix } from "@/core/audit";
-import { AuditSchema, VERDICT_LABEL, type Audit, type Verdict } from "@/core/domain";
+import { compare, matrix, sameKind } from "@/core/audit";
+import { AuditSchema, isDone, VERDICT_LABEL, type Audit, type Verdict } from "@/core/domain";
 import { personName } from "@/core/people";
 import { SAMPLE_FIRST, SAMPLE_UPDATE } from "@/sample";
 import { createFileStore } from "@/server/store/file-store";
@@ -76,7 +76,8 @@ export function checkAudit(audit: Audit, baseline: Audit | null, failOn: FailOn)
     const drift = drifts.get(cell.key);
     const worse = drift?.drift === "worse";
     const needsCheck = cell.final === "check";
-    const notFinished = cell.final === null;
+    // A pair whose tries all failed has no picture either, so nobody can say it is fine. A person may still hold it back.
+    const notFinished = cell.final === null || (cell.override === null && !cell.runs.some(isDone));
     if (!worse && !needsCheck && !notFinished) return [];
     return [{
       productId: cell.productId, product: productName(cell.productId), personId: cell.personId, person: personName(cell.personId),
@@ -130,6 +131,7 @@ export async function runCheck(args: readonly string[], deps: CheckDeps): Promis
     if (audit.baselineId !== null) {
       baseline = isAuditId(audit.baselineId) ? await loadAudit(audit.baselineId, deps) : null;
       if (!baseline) throw new WrongInput(`The earlier audit ${audit.baselineId} that ${id} is compared with is gone, so nothing can be compared.`);
+      if (!sameKind(baseline, audit)) throw new WrongInput(`The earlier audit ${audit.baselineId} is ${baseline.mode} and ${id} is ${audit.mode}, so they cannot be compared.`);
     }
     const result = checkAudit(audit, baseline, failOn);
     if (json) {

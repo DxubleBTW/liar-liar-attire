@@ -1,7 +1,7 @@
 /** Audits: create, read, run, retry a run, delete, decide by hand and export. The sample audits can be read and exported only. */
 import type { z } from "zod";
 import { PRODUCTS } from "@/catalog/products";
-import { cell, exportRows } from "@/core/audit";
+import { cell, exportRows, leadRun, sameKind } from "@/core/audit";
 import { AuditSchema, cellKey, type Audit } from "@/core/domain";
 import { auditToJson, rowsToCsv } from "@/core/export";
 import { DRAWN_PEOPLE, personName } from "@/core/people";
@@ -49,8 +49,10 @@ export const createAudit = (app: App) => (request: Request): Promise<Response> =
       const refused = await replayRefusal(app, input);
       if (refused) return refused;
     }
-    if (input.baselineId !== null && !(isAuditId(input.baselineId) && (await findAudit(app, input.baselineId)))) {
-      return badRequest("We could not find the earlier audit to compare with.");
+    if (input.baselineId !== null) {
+      const baseline = isAuditId(input.baselineId) ? await findAudit(app, input.baselineId) : null;
+      if (!baseline) return badRequest("We could not find the earlier audit to compare with.");
+      if (!sameKind(baseline, input)) return badRequest("Only checks of the same kind can be compared. A simulated check says nothing about real results.");
     }
     const audit = await app.engine.create({
       name: input.name, mode: input.mode, ...(input.mode === "simulated" ? { scenario: input.scenario } : {}), productIds: input.productIds, personIds: input.personIds,
@@ -85,10 +87,11 @@ export const unlockAudit = (app: App) => (request: Request, params: Promise<IdPa
     const { id } = await params;
     if (!isAuditId(id)) return badId();
     const key = new URL(request.url).searchParams.get("key") ?? "";
-    if (!(await app.auditKeys.fits(id, key))) return apiError(403, "read-only", "This unlock link does not fit this check.");
+    const own = await app.auditKeys.exchange(id, key);
+    if (own === null) return apiError(403, "read-only", "This unlock link was used already or does not fit this check. Run the same live-check command again for a new one.");
     return new Response(null, {
       status: 303,
-      headers: { location: `/audits/${id}`, "set-cookie": editCookie(request, id, key), "cache-control": "no-store", "referrer-policy": "no-referrer" },
+      headers: { location: `/audits/${id}`, "set-cookie": editCookie(request, id, own), "cache-control": "no-store", "referrer-policy": "no-referrer" },
     });
   });
 
@@ -148,9 +151,12 @@ export const retryRun = (app: App) => (request: Request, params: Promise<RunPara
     const { id, run } = await params;
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
-    if (!(await app.engine.get(id))) return noAudit();
+    const audit = await app.engine.get(id);
+    if (!audit) return noAudit();
     const refused = await notYours(app, request, id);
     if (refused) return refused;
+    // Another try can cost a credit, and only the command line shows the price and asks first.
+    if (audit.mode === "live") return apiError(409, "conflict", "Paid try-ons are tried again from the command line, where the price is shown first.");
     try {
       return json({ audit: await app.engine.retry(id, decodeParam(run)) });
     } catch (error) {
@@ -196,8 +202,9 @@ export const putOverride = (app: App) => (request: Request, params: Promise<Over
     if (!body.ok) return body.reply;
     // Nobody can approve a picture that does not exist yet. Holding a preview back is always allowed.
     const [productId = "", personId = ""] = target.key.split("~");
-    if (body.value.verdict !== "check" && cell(target.audit, productId, personId).decision === null) {
-      return apiError(409, "conflict", "This preview has not finished, so it cannot be approved yet.");
+    const pair = cell(target.audit, productId, personId);
+    if (body.value.verdict !== "check" && (pair.decision === null || leadRun(target.audit, pair) === null)) {
+      return apiError(409, "conflict", "This preview has not finished or never arrived, so it cannot be approved.");
     }
     return missingAsNotFound(() => app.engine.override(target.id, target.key, body.value));
   });

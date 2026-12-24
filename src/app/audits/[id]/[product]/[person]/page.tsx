@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/catalog/products";
-import { cell, leadRun, shirtRun } from "@/core/audit";
+import { cell, leadRun, sameKind, shirtRun } from "@/core/audit";
 import { isDone, type Audit } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { photoUrl, pictureUrl } from "@/sample/urls";
@@ -42,7 +42,8 @@ export default async function EvidencePage(props: Props) {
   const run = c.runs.filter(isDone).find((r) => r.repeat === wanted) ?? lead;
   const failed = c.runs.find((r) => r.state.status === "failed");
   const shirt = shirtRun(audit, person.id);
-  const baseline = audit.baselineId ? await loadAudit(audit.baselineId) : null;
+  const earlier = audit.baselineId ? await loadAudit(audit.baselineId) : null;
+  const baseline = earlier && sameKind(earlier, audit) ? earlier : null;
   const old = baseline && baseline.productIds.includes(product.id) ? leadRun(baseline, cell(baseline, product.id, person.id)) : null;
   const { before, after } = neighbors(audit, product.id, person.id);
   const label = pictureLabel(audit.mode);
@@ -55,9 +56,9 @@ export default async function EvidencePage(props: Props) {
 
   return (
     <div className="wrap pt-8">
-      <nav aria-label="Previews" className="no-print flex flex-wrap items-center justify-between gap-3">
+      <nav aria-label="Previews" className="no-print flex flex-wrap items-center justify-between gap-x-3">
         <Link href={`/audits/${audit.id}`} className="min-h-11 content-center underline">Back to {audit.name}</Link>
-        <span className="flex gap-5"><Link href={before} className="min-h-11 content-center underline">Previous</Link><Link href={after} className="min-h-11 content-center underline">Next</Link></span>
+        <span className="flex gap-5 max-sm:w-full"><Link href={before} className="min-h-11 content-center underline">Previous</Link><Link href={after} className="min-h-11 content-center underline">Next</Link></span>
       </nav>
       <h1 className="mt-4 text-[clamp(2rem,4vw,3.2rem)]">{product.name} on {person.name}</h1>
 

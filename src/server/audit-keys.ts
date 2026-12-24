@@ -7,8 +7,8 @@ import { z } from "zod";
 import type { RecordStore } from "./contracts";
 
 const COLLECTION = "audit-keys";
-/** Several browsers can hold a key to one check, for example after a second unlock link. The oldest drop out. */
-const MOST_KEYS = 5;
+/** Keys per check: the browsers that may edit it and unlock links nobody opened. The first is never dropped. */
+const MOST_KEYS = 20;
 const COOKIE_SECONDS = 180 * 24 * 3600;
 const KeysSchema = z.object({ hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)) });
 
@@ -20,6 +20,8 @@ export interface AuditKeys {
   /** Makes a new key for this check. The caller hands it over once: it cannot be read back. */
   issue(auditId: string): Promise<string>;
   fits(auditId: string, key: string): Promise<boolean>;
+  /** Swaps a key from an unlock link for a new one, so the link works once. Null when the key does not fit. */
+  exchange(auditId: string, key: string): Promise<string | null>;
   /** Reads a Cookie header. False when there is no key, a wrong key, or the check never had one. */
   mayEdit(auditId: string, cookieHeader: string | null): Promise<boolean>;
   forget(auditId: string): Promise<void>;
@@ -32,16 +34,31 @@ export function createAuditKeys(records: RecordStore): AuditKeys {
     const hash = hashOf(key);
     return saved.data.hashes.some((h) => sameHash(h, hash));
   };
+  const newKey = (): string => randomBytes(32).toString("base64url");
   return {
     async issue(auditId) {
-      const key = randomBytes(32).toString("base64url");
+      const key = newKey();
       await records.update(COLLECTION, auditId, (current) => {
         const saved = KeysSchema.safeParse(current);
-        return { hashes: [...(saved.success ? saved.data.hashes : []), hashOf(key)].slice(-MOST_KEYS) };
+        const [first, ...rest] = [...(saved.success ? saved.data.hashes : []), hashOf(key)];
+        return { hashes: first === undefined ? rest : [first, ...rest.slice(-(MOST_KEYS - 1))] };
       });
       return key;
     },
     fits,
+    async exchange(auditId, key) {
+      // Checked first, so a wrong link never creates a record.
+      if (!(await fits(auditId, key))) return null;
+      const [old, next] = [hashOf(key), newKey()];
+      let swapped = false;
+      await records.update(COLLECTION, auditId, (current) => {
+        const saved = KeysSchema.safeParse(current);
+        const hashes = saved.success ? saved.data.hashes : [];
+        swapped = hashes.some((h) => sameHash(h, old));
+        return { hashes: hashes.map((h) => (sameHash(h, old) ? hashOf(next) : h)) };
+      });
+      return swapped ? next : null;
+    },
     async mayEdit(auditId, cookieHeader) {
       const name = `${editCookieName(auditId)}=`;
       const found = (cookieHeader ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(name));

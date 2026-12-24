@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { ContentHashSchema, FailureSchema, ReadingSchema, SourceSchema, type ContentHash, type Failure, type GarmentRef } from "@/core/domain";
 import type { LiveStatus, LiveTry } from "@/shared/api";
-import type { BlobStore, TryOnProgress, TryOnProvider } from "./contracts";
+import type { BlobStore, CreditLedger, TryOnProgress, TryOnProvider } from "./contracts";
 import { garmentInput, titleOf } from "./garments";
 import { logError } from "./http";
 import type { PreparedUpload } from "./images/prepare";
@@ -47,11 +47,21 @@ export interface PrivateBlobs {
   /** For the live provider, which stores results itself. Marks the hash private before the bytes are stored. */
   readonly blobs: BlobStore;
   hold(owner: string, bytes: Uint8Array, mime: "image/jpeg" | "image/png"): Promise<ContentHash>;
+  /** Drops one try's hold on a shopper's photo. The bytes are deleted once no try holds them. */
   release(owner: string, hash: ContentHash): Promise<void>;
+  /** The same for a paid result, which the credit ledger may also point to. See createPrivateBlobs. */
+  releaseResult(owner: string, hash: ContentHash): Promise<void>;
   isPrivate(hash: ContentHash): Promise<boolean>;
 }
 
-export function createPrivateBlobs(store: Store): PrivateBlobs {
+/**
+ * A shopper's result is also the ledger's saved result for its request, which the next identical request would
+ * reuse. The privacy promise wins: once no live try holds the result, its bytes are deleted even though the ledger
+ * points at them. So the ledger never points at a missing picture, its entries for that picture are first marked
+ * discarded (still paid, picture gone on purpose), and a later identical request buys a new attempt with a new
+ * Idempotency-Key instead of failing as "lost". Pictures only audits point to are not private and never pass here.
+ */
+export function createPrivateBlobs(store: Store, ledger: Pick<CreditLedger, "discard">): PrivateBlobs {
   const owners = (value: unknown): string[] => (value === null ? [] : OwnersSchema.parse(value).owners);
   // Every change to one hash runs inside records.update(), so a hold and a release of the same hash never interleave.
   const mark = (hash: ContentHash, edit: (current: string[]) => Promise<string[]>): Promise<{ owners: string[] }> =>
@@ -65,16 +75,25 @@ export function createPrivateBlobs(store: Store): PrivateBlobs {
     });
     return hash;
   };
+  const drop = async (owner: string, hash: ContentHash, beforeDelete: () => Promise<unknown>): Promise<void> => {
+    await mark(hash, async (current) => {
+      const left = current.filter((o) => o !== owner);
+      if (left.length === 0) {
+        // The bytes go even when the ledger cannot be updated; the error is passed on so the delete is tried again.
+        try {
+          await beforeDelete();
+        } finally {
+          await store.blobs.delete(hash);
+        }
+      }
+      return left;
+    });
+  };
   return {
     blobs: { put: (bytes, mime) => put(null, bytes, mime), get: (hash) => store.blobs.get(hash), delete: (hash) => store.blobs.delete(hash) },
     hold: (owner, bytes, mime) => put(owner, bytes, mime),
-    async release(owner, hash) {
-      await mark(hash, async (current) => {
-        const left = current.filter((o) => o !== owner);
-        if (left.length === 0) await store.blobs.delete(hash);
-        return left;
-      });
-    },
+    release: (owner, hash) => drop(owner, hash, async () => undefined),
+    releaseResult: (owner, hash) => drop(owner, hash, () => ledger.discard(hash)),
     isPrivate: async (hash) => (await store.records.read(PRIVATE, hash)) !== null,
   };
 }
@@ -119,7 +138,7 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
     const record = await load(id);
     if (!record) return;
     await privateBlobs.release(id, record.photo);
-    if (record.state.status === "done") await privateBlobs.release(id, record.state.image);
+    if (record.state.status === "done") await privateBlobs.releaseResult(id, record.state.image);
     await store.records.delete(TRIES, id);
   }
 
@@ -138,12 +157,12 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
       logError("live-measure", error);
       state = { status: "failed", failure: unreadable };
     }
-    if (state.status === "failed") await privateBlobs.release(record.id, image);
+    if (state.status === "failed") await privateBlobs.releaseResult(record.id, image);
     try {
       return await setState(record.id, state);
     } catch (error) {
       // Deleted while we measured: the result must not outlive its try.
-      if (state.status === "done") await privateBlobs.release(record.id, image);
+      if (state.status === "done") await privateBlobs.releaseResult(record.id, image);
       throw error;
     }
   }

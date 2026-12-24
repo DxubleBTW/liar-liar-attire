@@ -15,10 +15,10 @@ import {
   type TryOnRequest,
 } from "@/server/contracts";
 import { FAILURES, failureFor, surelyNotStarted } from "./live-failures";
-import { failed, finished, pending, type FailureText } from "./progress";
+import { failed, finished, pending, waiting, type FailureText } from "./progress";
 import { requestKey } from "./request-key";
 
-/** A try-on still pending this long after it started is reported as a timeout. */
+/** A try-on still pending this long after it started is reported as a temporary timeout; its ticket stays good. */
 export const PENDING_LIMIT_MS = 5 * 60_000;
 const EXPIRED_STATUSES: readonly number[] = [403, 404, 410];
 
@@ -76,6 +76,20 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
     return finished({ status: "success", bytes: blob.bytes, mime: blob.mime, source, latencyMs: result.latencyMs });
   }
 
+  /**
+   * After a failed upload or a refused create on a fresh attempt. The refund applies only if no other
+   * worker attached a try-on to this attempt meanwhile; if one did, this call carries on with that try-on.
+   */
+  async function refundOrContinue(entry: LedgerEntry, error: unknown): Step {
+    const refund = await ledger.refund(entry.key, { attempt: entry.attempt, tryOnId: null });
+    if (refund.status === "refunded") return failed(failureFor(error), false);
+    const current = refund.entry;
+    if (current.result) return fromSaved(current, current.result);
+    if (current.tryOnId !== null) return pending(current.tryOnId);
+    // Another worker holds the reservation and has no try-on yet. A later start will find it.
+    return failed(failureFor(error), true);
+  }
+
   async function send(request: TryOnRequest, entry: LedgerEntry, fresh: boolean): Step {
     let personImageId: string;
     let garmentImageId: string;
@@ -83,10 +97,9 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
       personImageId = (await client.images.upload(request.person.bytes, { contentType: request.person.mime })).id;
       garmentImageId = (await client.images.upload(request.garmentImage.bytes, { contentType: request.garmentImage.mime })).id;
     } catch (error) {
-      // No create has gone out for a fresh attempt, so nothing was charged. An existing entry may
-      // already hold a create that was cut off, so it keeps its reservation.
-      if (fresh) await ledger.refund(entry.key);
-      return failed(failureFor(error), !fresh);
+      // No create has gone out from this call for a fresh attempt. An existing entry may already hold
+      // a create that was cut off, so it keeps its reservation.
+      return fresh ? refundOrContinue(entry, error) : failed(failureFor(error), true);
     }
     let created: { id: string };
     try {
@@ -98,16 +111,15 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
         idempotencyKey: idempotencyKey(entry.key, entry.attempt),
       });
     } catch (error) {
-      if (fresh && surelyNotStarted(error)) {
-        await ledger.refund(entry.key);
-        return failed(failureFor(error), false);
-      }
+      if (fresh && surelyNotStarted(error)) return refundOrContinue(entry, error);
       // It may have started and been charged. The next start sends the same Idempotency-Key, so
       // Clothsy returns that try-on instead of making a second one.
       return failed(failureFor(error), true);
     }
-    await ledger.attachTryOn(entry.key, created.id);
-    return pending(created.id);
+    const current = await ledger.attachTryOn(entry.key, { attempt: entry.attempt, tryOnId: created.id });
+    if (current.result) return fromSaved(current, current.result);
+    // The entry only differs when it moved on to a later attempt while this answer was on its way.
+    return current.tryOnId === null ? failed(FAILURES.unknown, true) : pending(current.tryOnId);
   }
 
   async function begin(request: TryOnRequest): Step {
@@ -130,7 +142,9 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
     try {
       bytes = await fetchResult(url, { allowHosts: options.resultHosts });
     } catch (error) {
-      return failed(downloadFailure(error), true);
+      const text = downloadFailure(error);
+      // A dropped connection or a busy server is temporary: the picture is paid for and kept for 24 hours.
+      return text.retryable ? waiting(text, tryOnId) : failed(text, true);
     }
     let mime: "image/jpeg" | "image/png";
     try {
@@ -152,20 +166,25 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
     // Only try-ons we paid for through the ledger are ever polled.
     if (!entry) return failed(FAILURES.unknownTryOn, false);
     if (entry.result) return fromSaved(entry, entry.result);
+    // Deleted on purpose. Downloading it again would bring back a picture someone asked us to delete.
+    if (entry.state === "discarded") return failed(FAILURES.deletedResult, true);
     let tryOn: TryOn;
     try {
       tryOn = await client.tryons.retrieve(ticket);
     } catch (error) {
-      return failed(failureFor(error), entry.state !== "refunded");
+      const text = failureFor(error);
+      if (entry.state === "refunded") return failed(text, false);
+      return text.retryable ? waiting(text, ticket) : failed(text, true);
     }
     if (tryOn.status === "pending") {
       const age = now().getTime() - attemptStart(entry, now().getTime());
-      // The reservation stays, so a later check can still collect the result without paying again.
-      return age > PENDING_LIMIT_MS ? failed(FAILURES.timeout, true) : pending(ticket);
+      // The reservation and the ticket stay, so a later check can still collect the result without paying again.
+      return age > PENDING_LIMIT_MS ? waiting(FAILURES.timeout, ticket) : pending(ticket);
     }
-    // Clothsy reports a failed try-on with HTTP 200, and refunds it.
+    // Clothsy reports a failed try-on with HTTP 200, and refunds it. Only this try-on's attempt is
+    // refunded; if the entry has moved on, the refund is a no-op and this ticket still failed for free.
     if (tryOn.status === "failed") {
-      await ledger.refund(entry.key);
+      await ledger.refund(entry.key, { attempt: entry.attempt, tryOnId: ticket });
       return failed(FAILURES.tryOnFailed, false);
     }
     if (tryOn.resultUrl === null) return failed(FAILURES.unknown, true);

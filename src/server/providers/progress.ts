@@ -10,3 +10,7 @@ export const finished = (outcome: TryOnOutcome): TryOnProgress => ({ status: "fi
 
 export const failed = (text: FailureText, creditSpent: boolean): TryOnProgress =>
   finished({ status: "failed", failure: { ...text, creditSpent } });
+
+/** A temporary problem with a paid try-on. The ticket stays good, so a later check can still collect it. */
+export const waiting = (text: FailureText, ticket: string): TryOnProgress =>
+  finished({ status: "failed", failure: { ...text, creditSpent: true }, ticket });

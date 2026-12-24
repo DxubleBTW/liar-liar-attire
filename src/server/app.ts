@@ -16,7 +16,7 @@ import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
 import { createPhotoSource, type PhotoSource } from "./photos";
 import { createLiveProvider } from "./providers/live";
-import { createReplayPack } from "./replay-pack";
+import { createReplayPack, type ReplaySummary } from "./replay-pack";
 import { createReplayProvider } from "./providers/replay";
 import { createSimulatedProvider } from "./providers/simulated";
 import { createDailyCap, createRateLimiter, type DailyCap, type RateLimiter } from "./rate-limit";
@@ -30,6 +30,8 @@ export interface AppOptions {
   provider?: (audit: Audit) => TryOnProvider | null;
   /** Replaces the Clothsy provider. Still used only when the environment turns live try-ons on. */
   liveProvider?: TryOnProvider | null;
+  /** Where saved Clothsy results are read from. Defaults to assets/replay. */
+  replayFolder?: string;
 }
 
 export interface Limits {
@@ -54,6 +56,8 @@ export interface App {
   /** True when TRUST_PROXY is "yes": only then is x-forwarded-for used to tell clients apart. */
   readonly trustProxy: boolean;
   readonly now: () => Date;
+  /** Saved Clothsy results. summary() is null when there are none, and also when the pack cannot be read. */
+  readonly replay: { summary(): Promise<ReplaySummary | null> };
   /** The read-only sample audits, or null for any other id. */
   sampleAudit(id: string): Audit | null;
 }
@@ -112,14 +116,30 @@ export function createApp(options: AppOptions): App {
   const ledger = createLedger(store.records, { budget: budget ?? 0, now });
   const privateBlobs = createPrivateBlobs(store, ledger);
 
-  const replayPack = createReplayPack(path.join(process.cwd(), "assets", "replay"));
+  const replayPack = createReplayPack(options.replayFolder ?? path.join(process.cwd(), "assets", "replay"));
+  const replayWarnings = new Set<string>();
+  const replay = {
+    async summary(): Promise<ReplaySummary | null> {
+      try {
+        return await replayPack.summary();
+      } catch (error) {
+        // A broken pack only takes the replay choice away. The same problem is logged once, not on every page view.
+        const message = error instanceof Error ? error.message : String(error);
+        if (!replayWarnings.has(message)) {
+          replayWarnings.add(message);
+          console.warn(`Saved Clothsy results are not offered: ${message}`);
+        }
+        return null;
+      }
+    },
+  };
 
   const choose = (audit: Audit): TryOnProvider | null => {
     if (audit.mode === "simulated") {
       const scenario = audit.scenario ?? "first";
       return createSimulatedProvider({ plan: (r) => ({ lies: fibsFor(scenario, r.personId, r.garment), harmless: photoOf(r.personId), seed: seedOf(r.personId) }) });
     }
-    // Real results saved in assets/replay. Until the first live test there are none, and every try says so.
+    // Real results saved in assets/replay. A pair that was never saved fails and says so.
     if (audit.mode === "replay") return createReplayProvider(replayPack);
     // Live audits start from the command line only, where the cost is shown and confirmed.
     return null;
@@ -164,6 +184,7 @@ export function createApp(options: AppOptions): App {
     limits,
     trustProxy: env.TRUST_PROXY === "yes",
     now,
+    replay,
     sampleAudit(id) {
       if (!isSampleId(id)) return null;
       let audit = samples.get(id);

@@ -23,19 +23,19 @@ Every route lives under `src/app/api` and calls a handler in `src/server/routes`
 
 ### `POST /api/audits`
 
-Starts a simulated audit. Live audits can only be started with `npm run live-check`.
+Starts a simulated audit, or a replay audit that plays back saved Clothsy results for free. Live audits can only be started with `npm run live-check`.
 
 Body (JSON, `NewAuditSchema`):
 
 | Field | Rule |
 |---|---|
 | `name` | 1 to 120 characters after trimming |
-| `mode` | must be `"simulated"` |
-| `scenario` | `"first"` or `"update"` |
-| `productIds` | 1 to 6 ids from the catalog, each once |
-| `personIds` | 1 to 5 drawn mannequins (`m1` to `m5`), each once |
-| `repeats` | whole number 1 to 3, default 1 |
-| `control` | boolean, default `true` |
+| `mode` | `"simulated"` or `"replay"` |
+| `scenario` | `"first"` or `"update"`. Required for simulated. Not allowed for replay |
+| `productIds` | 1 to 6 ids from the catalog, each once. For replay, only products the replay pack holds |
+| `personIds` | Simulated: 1 to 5 drawn mannequins (`m1` to `m5`), each once. Replay: 1 to 5 people the replay pack holds, which may include the fictional people `p1` to `p5` |
+| `repeats` | whole number 1 to 3, default 1. For replay, at most the largest saved repeat |
+| `control` | boolean. Default `true` for simulated. For replay the default is `false` and `true` is refused, because the pack has no plain shirt |
 | `baselineId` | an existing audit id (sample or stored), or `null` (default) |
 
 Success: **201** `{ "audit": Audit }`. Every run is queued.
@@ -44,7 +44,7 @@ Errors:
 - 403 `bad-request`: wrong origin.
 - 429 `too-many-requests`: more than 10 new audits per client per hour.
 - 413 `too-large`: body over 64 KB.
-- 400 `bad-request`: not JSON, wrong shape, an extra field, or `mode` is not `"simulated"`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." and "We could not find the earlier audit to compare with."
+- 400 `bad-request`: not JSON, wrong shape, an extra field, or `mode` is not `"simulated"` or `"replay"`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." and "We could not find the earlier audit to compare with." For replay: "Those saved results are not in this installation." when a product or person is not in the pack or there is no pack, "Please pick each person once.", "The saved results hold at most N tries per product and person." and "The saved results have no plain white shirt. Leave it out of this check."
 - 500 `server`.
 
 ### `GET /api/audits/[id]`

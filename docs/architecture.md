@@ -55,14 +55,14 @@ flowchart TD
 
 Each audit has one `mode` (`MODES` in `core/domain.ts`). Every finished run records a `source` with its mode.
 
-- **Simulated.** `providers/simulated.ts` draws a drawn mannequin wearing the garment, with the lies that `sample/scenario.ts` asks for. It ignores the person photo bytes, never calls Clothsy and costs nothing. Its latency is our drawing time. Every audit started from the web page is simulated, and so are both sample audits.
-- **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. That folder does not exist yet, so every replay try fails with "We have no saved result for this pair." No route or tool creates a replay audit today.
+- **Simulated.** `providers/simulated.ts` draws a drawn mannequin wearing the garment, with the lies that `sample/scenario.ts` asks for. It ignores the person photo bytes, never calls Clothsy and costs nothing. Its latency is our drawing time. Both sample audits are simulated.
+- **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. Each run keeps the original `tryOnId`, `capturedAt` and latency. `App.replay.summary()` (from `summary()` in `replay-pack.ts`) lists the products and people with intact saved files. A person counts only when the pack holds their `blocks` test shirt. When the summary is not null, the new-check page offers "Saved Clothsy results" and starts a replay audit. A broken index logs one warning and the page shows only the pretend engines. That folder does not exist yet, so today the choice does not appear.
 - **Live.** `providers/live.ts` calls Clothsy through the `clothsy-ai` SDK. Every paid call needs a ledger reservation first. See `credits.md`.
 
 How they are kept apart:
 
 - `createApp()` in `app.ts` picks the provider from `audit.mode`. For live audits it returns null, so the web engine has no paid provider for audits.
-- `POST /api/audits` accepts only `mode: "simulated"` (`NewAuditSchema`) and only drawn mannequins.
+- `POST /api/audits` accepts `mode: "simulated"` with drawn mannequins only, or `mode: "replay"` with only the products, people and number of tries the replay pack holds and no plain shirt (`NewAuditSchema`). It never accepts `live`.
 - `POST /api/audits/[id]/advance` returns a live audit unchanged. Live audits are created and advanced by `live-check`, which shows the cost and waits for a typed "yes".
 - Shopper try-ons (`POST /api/live`) get a live provider only when `LIVE_TRYON_ENABLED` is exactly `yes`, `CLOTHSY_API_KEY` is set and `LIVE_CREDIT_BUDGET` is a whole number. Otherwise the route answers 503.
 - The gate labels simulated pictures "Simulated try-on" and everything else "AI-generated try-on". Exports write the mode out in full (`core/export.ts`), and `check:audit` prints a note on simulated audits.

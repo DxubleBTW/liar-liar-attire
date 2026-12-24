@@ -1,4 +1,5 @@
 /** Audits: create, read, run, retry a run, delete, decide by hand and export. The sample audits can be read and exported only. */
+import type { z } from "zod";
 import { PRODUCTS } from "@/catalog/products";
 import { exportRows } from "@/core/audit";
 import { AuditSchema, cellKey, type Audit } from "@/core/domain";
@@ -21,6 +22,7 @@ export const isAuditId = (id: string): boolean => AuditSchema.shape.id.safeParse
 export const findAudit = async (app: App, id: string): Promise<Audit | null> => app.sampleAudit(id) ?? (await app.engine.get(id));
 
 const unique = (ids: readonly string[]): boolean => new Set(ids).size === ids.length;
+type NewAuditBody = z.output<typeof NewAuditSchema>;
 const isProduct = (id: string): boolean => PRODUCTS.some((p) => p.id === id);
 const isMannequin = (id: string): boolean => DRAWN_PEOPLE.some((p) => p.id === id);
 const productName = (id: string): string => PRODUCTS.find((p) => p.id === id)?.name ?? id;
@@ -40,16 +42,35 @@ export const createAudit = (app: App) => (request: Request): Promise<Response> =
     if (!body.ok) return body.reply;
     const input = body.value;
     if (!unique(input.productIds) || !input.productIds.every(isProduct)) return badRequest("Please pick products from this shop's catalog, each one once.");
-    if (!unique(input.personIds) || !input.personIds.every(isMannequin)) return badRequest("Audits started here can use the drawn mannequins only, each one once.");
+    if (input.mode === "simulated") {
+      if (!unique(input.personIds) || !input.personIds.every(isMannequin)) return badRequest("Audits started here can use the drawn mannequins only, each one once.");
+    } else {
+      const refused = await replayRefusal(app, input);
+      if (refused) return refused;
+    }
     if (input.baselineId !== null && !(isAuditId(input.baselineId) && (await findAudit(app, input.baselineId)))) {
       return badRequest("We could not find the earlier audit to compare with.");
     }
     const audit = await app.engine.create({
-      name: input.name, mode: input.mode, scenario: input.scenario, productIds: input.productIds, personIds: input.personIds,
+      name: input.name, mode: input.mode, ...(input.mode === "simulated" ? { scenario: input.scenario } : {}), productIds: input.productIds, personIds: input.personIds,
       repeats: input.repeats, control: input.control, baselineId: input.baselineId,
     });
     return json({ audit }, 201);
   });
+
+/**
+ * A replay audit may only ask for what the pack holds, so every run plays back a saved result. Fictional people
+ * are allowed here because their pictures came from Clothsy already, with no new photo sent anywhere.
+ */
+async function replayRefusal(app: App, input: Extract<NewAuditBody, { mode: "replay" }>): Promise<Response | null> {
+  if (!unique(input.personIds)) return badRequest("Please pick each person once.");
+  const saved = await app.replay.summary();
+  const held = saved !== null && input.productIds.every((id) => saved.productIds.includes(id)) && input.personIds.every((id) => saved.personIds.includes(id));
+  if (!saved || !held) return badRequest("Those saved results are not in this installation.");
+  if (input.repeats > saved.repeats) return badRequest(`The saved results hold at most ${saved.repeats} ${saved.repeats === 1 ? "try" : "tries"} per product and person.`);
+  if (input.control) return badRequest("The saved results have no plain white shirt. Leave it out of this check.");
+  return null;
+}
 
 type IdParams = { id: string };
 

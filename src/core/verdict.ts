@@ -1,0 +1,105 @@
+/**
+ * Turns findings into one of three plain verdicts.
+ *
+ * Safe to show:         every check on the product itself passed.
+ * Show with a warning:  a small change, or a gap that the test shirt on the same person speaks for.
+ * Check by hand:        a big change, or a gap nothing speaks for.
+ *
+ * "Could not check" is never a pass. Good test-shirt evidence can turn a gap into a warning, never into "safe".
+ */
+import type { CheckId, Decision, Finding, Reading, Verdict } from "./domain";
+
+/** Which test-shirt checks speak for which product check, on the same person. */
+export const SPEAKS_FOR: Record<string, readonly CheckId[]> = {
+  color: ["color"],
+  length: ["hem"],
+  silhouette: ["width"],
+  print: ["marks", "order", "print"],
+  logo: ["marks", "numbers"],
+};
+
+const WORD: Record<string, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem" };
+
+const CAPTION: Record<string, string> = {
+  color: "AI preview. The color may look different in person.",
+  length: "AI preview. The length may differ from the real garment.",
+  silhouette: "AI preview. The shape may differ from the real garment.",
+  print: "AI preview. The print may differ from the real garment.",
+  logo: "AI preview. The emblem may look different in person.",
+};
+
+const NEXT: Record<string, string> = {
+  color: "Compare it with the product photo. If the color is off, keep showing the photo.",
+  length: "Hold the preview next to the product photo and compare where the hem falls.",
+  silhouette: "Compare the body with the original photo. If it was slimmed or widened, do not show it.",
+  print: "Zoom in on the print and compare it with the product photo.",
+  logo: "Zoom in on the emblem. If it is wrong or gone, keep showing the product photo.",
+};
+
+export interface Evidence {
+  /** Readings of this product on this person: one per try, repeats included. */
+  product: readonly Reading[];
+  /** The test shirt on the same person. */
+  shirt: Reading | null;
+}
+
+export type Gap = { finding: Finding; spokenFor: boolean };
+
+const list = (words: readonly string[]): string => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : (words[0] ?? ""));
+
+export function decide({ product, shirt }: Evidence): Decision {
+  const readings = product.filter((r) => r.findings.length > 0);
+  if (readings.length === 0) {
+    return { verdict: "check", reason: "There is no preview to judge.", nextStep: "Run this try-on again, or show the product photo.", shopperCaption: null };
+  }
+  const checks = [...new Set(readings.flatMap((r) => r.findings.map((f) => f.check)))];
+  const tries = checks.map((check) => ({ check, found: readings.flatMap((r) => r.findings.filter((f) => f.check === check)) }));
+
+  const bySize = (a: Finding, b: Finding): number => excess(b) - excess(a);
+  const major = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed" && f.severity === "major")).sort(bySize);
+  if (major[0]) {
+    const others = [...new Set(major.slice(1).filter((f) => f.check !== major[0]!.check).map((f) => WORD[f.check] ?? f.check))];
+    return { verdict: "check", reason: others.length ? `${major[0].headline} The ${list(others)} changed too.` : major[0].headline, nextStep: NEXT[major[0].check] ?? "Compare it with the product photo.", shopperCaption: null };
+  }
+
+  const gaps = tries.filter((t) => t.found.every((f) => f.outcome === "unchecked")).map((t): Gap => ({ finding: t.found[0]!, spokenFor: spokenFor(t.check, shirt) }));
+  const open = gaps.filter((g) => !g.spokenFor);
+  if (open[0]) {
+    const words = list(open.map((g) => WORD[g.finding.check] ?? g.finding.check));
+    return { verdict: "check", reason: `We could not check the ${words}. ${open[0].finding.because}`, nextStep: NEXT[open[0].finding.check] ?? "Look at the preview yourself.", shopperCaption: null };
+  }
+
+  const minor = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed")).sort(bySize);
+  if (minor[0]) {
+    const flips = tries.some((t) => t.found.some((f) => f.outcome === "changed") && t.found.some((f) => f.outcome === "ok"));
+    return {
+      verdict: "warn", reason: flips ? `${minor[0].headline} Another try of the same pair did not show this, so the result is not stable.` : minor[0].headline,
+      nextStep: "Show the preview with the caption, or swap in the product photo.", shopperCaption: CAPTION[minor[0].check] ?? "AI preview. Details may differ from the real garment.",
+    };
+  }
+  if (gaps[0]) {
+    const words = list(gaps.map((g) => WORD[g.finding.check] ?? g.finding.check));
+    return {
+      verdict: "warn", reason: `Everything we could check is right. We could not check the ${words} here, but the test shirt kept it on this person.`,
+      nextStep: "Show the preview with the caption, or look at it once yourself.", shopperCaption: CAPTION[gaps[0].finding.check] ?? "AI preview. Details may differ from the real garment.",
+    };
+  }
+  const passed = list(checks.map((c) => WORD[c] ?? c));
+  return { verdict: "safe", reason: `The ${passed} match the real product.`, nextStep: "Show it. We will tell you if a recheck finds a change.", shopperCaption: null };
+}
+
+/** How many times over its tolerance a finding is. Lets the worst change lead. */
+function excess(f: Finding): number {
+  if (f.measured === null || !f.tolerance) return 1;
+  // Agreement scores count down from 1, everything else counts up from 0.
+  return f.unit === "ratio" ? (1 - f.measured) / Math.max(0.05, 1 - f.tolerance) : Math.abs(f.measured) / f.tolerance;
+}
+
+function spokenFor(check: CheckId, shirt: Reading | null): boolean {
+  const needed = SPEAKS_FOR[check];
+  if (!shirt || !needed) return false;
+  return needed.every((id) => shirt.findings.some((f) => f.check === id && f.outcome === "ok"));
+}
+
+const RANK: Record<Verdict, number> = { safe: 0, warn: 1, check: 2 };
+export const isWorse = (now: Verdict, before: Verdict): boolean => RANK[now] > RANK[before];

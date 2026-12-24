@@ -2,7 +2,7 @@
 import { linearToOklab, toLinear, type Oklab, type Rgb } from "../image/color";
 import { median, type Raster } from "../image/raster";
 import { divide, pixelAt } from "../detector/light";
-import { FABRIC } from "../shirt/design";
+import { BODY, FABRIC } from "../shirt/design";
 import { hexToRgb } from "../image/color";
 import type { Calibration } from "./calibrate";
 
@@ -51,13 +51,16 @@ export function wornLab(image: Raster, cal: Calibration, gx: number, gy: number)
 export const wornSheet = (image: Raster, cal: Calibration, box: Parameters<typeof sheet>[0]): Sheet =>
   sheet(box, (gx, gy) => (cal.covered(gx, gy) ? null : wornLab(image, cal, gx, gy)));
 
-/** The same samples from the real drawing. Each one averages a small square, as a camera would. */
-export function drawnSheet(flat: Raster, scale: number, box: Parameters<typeof sheet>[0]): Sheet {
+/**
+ * The same samples from the real drawing. Each one averages a small square, as a camera would.
+ * With a stretch, the drawing is pulled down from the shoulder first.
+ */
+export function drawnSheet(flat: Raster, scale: number, box: Parameters<typeof sheet>[0], stretch = 1): Sheet {
   const half = Math.max(1, Math.round((STEP * scale) / 2));
   return sheet(box, (gx, gy) => {
     let [r, g, b, a] = [0, 0, 0, 0];
     const cx = Math.round(gx * scale);
-    const cy = Math.round(gy * scale);
+    const cy = Math.round((BODY.shoulderY + (gy - BODY.shoulderY) / stretch) * scale);
     for (let y = cy - half; y < cy + half; y++) {
       for (let x = cx - half; x < cx + half; x++) {
         if (x < 0 || y < 0 || x >= flat.width || y >= flat.height) continue;

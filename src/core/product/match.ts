@@ -36,6 +36,43 @@ export function agreement(drawn: Sheet, worn: Sheet, w: Window, dc: number, dr: 
   return Math.max(score(parts), score(parts.slice(0, 1)));
 }
 
+/**
+ * Shape alone, whatever the colors: the best agreement between any channel of the drawing and any channel of the
+ * picture, counting reversed contrast too. A dark leaf on a light shirt stays a leaf when the shirt is dyed black.
+ */
+export function shapeAgreement(drawn: Sheet, worn: Sheet, w: Window, dc: number, dr: number): number {
+  const pairs: [number[], number[]][] = [];
+  for (let r = w.r; r < w.r + w.h; r++) {
+    for (let c = w.c; c < w.c + w.w; c++) {
+      const a = labAt(drawn, c, r);
+      const b = labAt(worn, c + dc, r + dr);
+      if (a && b) pairs.push([[a.L, a.a, a.b], [b.L, b.a, b.b]]);
+    }
+  }
+  if (pairs.length < w.w * w.h * 0.6) return 0;
+  const column = (side: 0 | 1, i: number): number[] => {
+    const v = pairs.map((p) => p[side][i]!);
+    const mean = v.reduce((x, y) => x + y, 0) / v.length;
+    return v.map((x) => x - mean);
+  };
+  const power = (v: readonly number[]): number => v.reduce((s, x) => s + x * x, 0);
+  const strongest = (side: 0 | 1): number[] => [0, 1, 2].map((i) => column(side, i)).reduce((a, b) => (power(b) > power(a) ? b : a));
+  const [x, y] = [strongest(0), strongest(1)];
+  const energy = Math.sqrt(power(x) * power(y));
+  return energy < 1e-7 ? 0 : Math.abs(x.reduce((s, v, i) => s + v * y[i]!, 0)) / energy;
+}
+
+export function bestShape(drawn: Sheet, worn: Sheet, w: Window, reach: number): Match {
+  let best: Match = { dc: 0, dr: 0, fit: 0 };
+  for (let dr = -reach; dr <= reach; dr++) {
+    for (let dc = -reach; dc <= reach; dc++) {
+      const fit = shapeAgreement(drawn, worn, w, dc, dr);
+      if (fit > best.fit) best = { dc, dr, fit };
+    }
+  }
+  return best;
+}
+
 export function bestMatch(drawn: Sheet, worn: Sheet, w: Window, reach: number, around: { dc: number; dr: number } = { dc: 0, dr: 0 }): Match | null {
   let best: Match | null = null;
   for (let dr = around.dr - reach; dr <= around.dr + reach; dr++) {

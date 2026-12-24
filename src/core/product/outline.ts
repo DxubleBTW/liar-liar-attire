@@ -4,17 +4,30 @@ import { median, type Raster } from "../image/raster";
 import type { Point } from "../domain";
 import { divide, pixelAt } from "../detector/light";
 import type { Calibration } from "./calibrate";
+import { BODY } from "../shirt/design";
 import { dyeDistance, type Dye } from "./flatten";
 
 const nearest = (lab: Oklab, dyes: readonly { lab: Oklab }[]): number => Math.min(...dyes.map((d) => dyeDistance(lab, d.lab)));
 
 export interface HemWalk { gx: number; endsAt: number | null; why: "found" | "picture-edge" | "same-color" | "unclear" }
 
+/** What the person wears below, read from their photo well under any top. */
+export function trousersOf(before: Raster, cal: Calibration): Oklab | null {
+  const seen = [-60, -30, 30, 60].flatMap((dx) => [130, 170, 210, 250].flatMap((dy) => {
+    const p = cal.at(BODY.center + dx, BODY.hemY + dy);
+    const c = pixelAt(before, p.x, p.y);
+    return c ? [linearToOklab(...divide(c, cal.light(BODY.center + dx, BODY.hemY)))] : [];
+  }));
+  if (seen.length < 8) return null;
+  const lab: Oklab = { L: median(seen.map((l) => l.L)), a: median(seen.map((l) => l.a)), b: median(seen.map((l) => l.b)) };
+  return median(seen.map((l) => dyeDistance(l, lab))) < 5 ? lab : null;
+}
+
 /**
- * Walks down the garment. Above the hem the picture shows the garment's own colors, below it the picture still shows
- * what the photo showed before. The hem is where one gives way to the other.
+ * Walks down the garment. Above the hem the picture shows the garment's own colors. Below it, it shows what the photo
+ * showed before, or more of the trousers where the old top used to be. The hem is where one gives way to the other.
  */
-export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes: readonly Dye[], gx: number, hemY: number): HemWalk {
+export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes: readonly Dye[], gx: number, hemY: number, below: Oklab | null): HemWalk {
   const from = hemY * 0.62;
   const until = hemY + 420;
   const step = 5;
@@ -31,7 +44,7 @@ export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes:
     }
     const lab = linearToOklab(...divide(now, light));
     const old = linearToOklab(...divide(then, light));
-    const [own, other] = [nearest(lab, dyes), dyeDistance(lab, old)];
+    const [own, other] = [nearest(lab, dyes), Math.min(dyeDistance(lab, old), below ? dyeDistance(lab, below) : Infinity)];
     // Clear votes count fully. When both explain the pixel equally well, it says nothing.
     votes.push(Math.max(-1, Math.min(1, (other - own) / 6)));
   }
@@ -42,10 +55,13 @@ export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes:
     if (sum > best.sum) best = { sum, at: i + 1 };
   });
   if (best.at >= votes.length - 4) return { gx, endsAt: null, why: ended ? "picture-edge" : "unclear" };
-  const below = votes.slice(best.at, best.at + 24);
-  if (below.reduce((a, b) => a + b, 0) / below.length > -0.35) return { gx, endsAt: null, why: "same-color" };
+  const after = votes.slice(best.at, best.at + 24);
+  if (after.reduce((a, b) => a + b, 0) / after.length > -0.35) return { gx, endsAt: null, why: "same-color" };
   return { gx, endsAt: from + best.at * step, why: "found" };
 }
+
+/** Color units between fabric and wall before we trust an edge. The photo itself shows the wall at every point, so little is enough. */
+const CLEAR = 3.5;
 
 export interface Width { left: number; right: number; y: number }
 
@@ -65,8 +81,8 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
   const back: Oklab = { L: median(backdrop.map((l) => l.L)), a: median(backdrop.map((l) => l.a)), b: median(backdrop.map((l) => l.b)) };
   // Pale fabric on a pale wall has no edge we can trust. Skip this line unless enough of it is a clearly different color.
   const local = Array.from({ length: 41 }, (_, i) => lab(image, center.x + ((i - 20) / 20) * reach * 0.28)).filter((l): l is Oklab => l !== null);
-  const distinct = dyes.filter((d) => dyeDistance(d.lab, back) >= 7);
-  const clear = local.filter((l) => dyeDistance(l, back) >= 7).length / Math.max(1, local.length);
+  const distinct = dyes.filter((d) => dyeDistance(d.lab, back) >= CLEAR);
+  const clear = local.filter((l) => dyeDistance(l, back) >= CLEAR).length / Math.max(1, local.length);
   if (distinct.length === 0 || clear < 0.45) return null;
   const patience = reach * (clear > 0.9 ? 0.05 : 0.1);
   const tee = lab(before, center.x);

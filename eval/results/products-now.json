@@ -1,70 +1,70 @@
 {
  "name": "products-now",
  "stage": "now",
- "commit": "a3e89e2",
+ "commit": "2aab22e",
  "ranOn": "2026-12-24",
  "note": "Run once, on scenes nobody had drawn before.",
  "summary": {
   "kind": "products",
-  "seed": 7002,
+  "seed": 7003,
   "verdicts": {
    "fibs": {
-    "safe": 2,
+    "safe": 0,
     "warn": 29,
-    "check": 167
+    "check": 169
    },
    "honest": {
-    "safe": 31,
+    "safe": 32,
     "warn": 4,
-    "check": 5
+    "check": 4
    }
   },
-  "thresholds": "2026-12-24.5",
+  "thresholds": "2026-12-24.6",
   "pictures": 240,
   "scenes": 40,
   "fibs": {
    "caught": {
-    "rate": 0.9747474747474747,
-    "low": 0.9543147208121827,
-    "high": 0.9949238578680203,
-    "hits": 193,
+    "rate": 0.9292929292929293,
+    "low": 0.8666666666666667,
+    "high": 0.98,
+    "hits": 184,
     "of": 198
    },
    "byHand": {
-    "rate": 0.015151515151515152,
-    "low": 0,
-    "high": 0.035175879396984924,
-    "hits": 3,
+    "rate": 0.0707070707070707,
+    "low": 0.02,
+    "high": 0.13333333333333333,
+    "hits": 14,
     "of": 198
    },
    "wronglyPassed": {
-    "rate": 0.010101010101010102,
+    "rate": 0,
     "low": 0,
-    "high": 0.025252525252525252,
-    "hits": 2,
+    "high": 0.075,
+    "hits": 0,
     "of": 198
    }
   },
   "honest": {
    "falseAlarm": {
-    "rate": 0.075,
+    "rate": 0.025,
     "low": 0,
-    "high": 0.175,
-    "hits": 3,
+    "high": 0.075,
+    "hits": 1,
     "of": 40
    },
    "byHand": {
-    "rate": 0.15,
-    "low": 0.05,
-    "high": 0.275,
-    "hits": 6,
+    "rate": 0.175,
+    "low": 0.075,
+    "high": 0.3,
+    "hits": 7,
     "of": 40
    },
    "passed": {
-    "rate": 0.775,
-    "low": 0.65,
-    "high": 0.9,
-    "hits": 31,
+    "rate": 0.8,
+    "low": 0.675,
+    "high": 0.925,
+    "hits": 32,
     "of": 40
    }
   },
@@ -72,10 +72,10 @@
    {
     "check": "color",
     "caught": {
-     "rate": 0.85,
-     "low": 0.725,
-     "high": 0.95,
-     "hits": 34,
+     "rate": 0.8,
+     "low": 0.675,
+     "high": 0.925,
+     "hits": 32,
      "of": 40
     },
     "missed": {
@@ -86,27 +86,27 @@
      "of": 40
     },
     "falseAlarm": {
-     "rate": 0.015,
+     "rate": 0.005,
      "low": 0,
-     "high": 0.04,
-     "hits": 3,
+     "high": 0.015,
+     "hits": 1,
      "of": 200
     },
     "couldNotCheck": {
-     "rate": 0.225,
-     "low": 0.15,
-     "high": 0.3,
-     "hits": 54,
+     "rate": 0.25833333333333336,
+     "low": 0.175,
+     "high": 0.35,
+     "hits": 62,
      "of": 240
     }
    },
    {
     "check": "length",
     "caught": {
-     "rate": 0.9318181818181818,
-     "low": 0.8409090909090909,
+     "rate": 0.9772727272727273,
+     "low": 0.925,
      "high": 1,
-     "hits": 41,
+     "hits": 43,
      "of": 44
     },
     "missed": {
@@ -117,58 +117,58 @@
      "of": 44
     },
     "falseAlarm": {
-     "rate": 0.005154639175257732,
+     "rate": 0,
      "low": 0,
-     "high": 0.015544041450777202,
-     "hits": 1,
-     "of": 194
+     "high": 0.075,
+     "hits": 0,
+     "of": 193
     },
     "couldNotCheck": {
-     "rate": 0.08823529411764706,
-     "low": 0.02092050209205021,
-     "high": 0.175,
-     "hits": 21,
-     "of": 238
+     "rate": 0.06329113924050633,
+     "low": 0.004166666666666667,
+     "high": 0.1391304347826087,
+     "hits": 15,
+     "of": 237
     }
    },
    {
     "check": "silhouette",
     "caught": {
-     "rate": 0.9130434782608695,
-     "low": 0.8222222222222222,
-     "high": 0.98,
-     "hits": 42,
+     "rate": 0.8478260869565217,
+     "low": 0.7317073170731707,
+     "high": 0.9387755102040817,
+     "hits": 39,
      "of": 46
     },
     "missed": {
-     "rate": 0.043478260869565216,
+     "rate": 0,
      "low": 0,
-     "high": 0.1111111111111111,
-     "hits": 2,
+     "high": 0.075,
+     "hits": 0,
      "of": 46
     },
     "falseAlarm": {
-     "rate": 0.02577319587628866,
+     "rate": 0.010309278350515464,
      "low": 0,
-     "high": 0.061855670103092786,
-     "hits": 5,
+     "high": 0.02577319587628866,
+     "hits": 2,
      "of": 194
     },
     "couldNotCheck": {
-     "rate": 0.058333333333333334,
-     "low": 0.008333333333333333,
-     "high": 0.12916666666666668,
-     "hits": 14,
+     "rate": 0.12916666666666668,
+     "low": 0.05,
+     "high": 0.22083333333333333,
+     "hits": 31,
      "of": 240
     }
    },
    {
     "check": "print",
     "caught": {
-     "rate": 1,
-     "low": 0.8888888888888888,
+     "rate": 0.9259259259259259,
+     "low": 0.8148148148148148,
      "high": 1,
-     "hits": 54,
+     "hits": 50,
      "of": 54
     },
     "missed": {
@@ -179,18 +179,49 @@
      "of": 54
     },
     "falseAlarm": {
-     "rate": 0.16129032258064516,
-     "low": 0.10714285714285714,
-     "high": 0.21910112359550563,
-     "hits": 30,
+     "rate": 0.13978494623655913,
+     "low": 0.08602150537634409,
+     "high": 0.1978021978021978,
+     "hits": 26,
      "of": 186
+    },
+    "couldNotCheck": {
+     "rate": 0.05,
+     "low": 0,
+     "high": 0.125,
+     "hits": 12,
+     "of": 240
+    }
+   },
+   {
+    "check": "outfit",
+    "caught": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "falseAlarm": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
     },
     "couldNotCheck": {
      "rate": 0,
      "low": 0,
-     "high": 0.075,
+     "high": 0,
      "hits": 0,
-     "of": 240
+     "of": 0
     }
    },
    {
@@ -210,10 +241,10 @@
      "of": 14
     },
     "falseAlarm": {
-     "rate": 0.32142857142857145,
+     "rate": 0.25,
      "low": 0.07142857142857142,
-     "high": 0.6071428571428571,
-     "hits": 9,
+     "high": 0.5357142857142857,
+     "hits": 7,
      "of": 28
     },
     "couldNotCheck": {
@@ -225,6 +256,6 @@
     }
    }
   ],
-  "medianMs": 347.73159999999916
+  "medianMs": 364.86419999999634
  }
 }

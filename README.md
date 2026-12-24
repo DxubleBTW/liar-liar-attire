@@ -56,23 +56,23 @@ To watch a check run from start to finish, open **Run your own check**. It uses 
 
 ## How often the checker is wrong
 
-A second AI coding agent wrote two picture generators, A and B, without seeing how the checker works. We ran the checker on each one blind and kept the first results, good or bad. Then we fixed what they showed and ran once more on scenes nobody had drawn before.
+A second AI coding agent wrote two picture generators, A and B, without seeing how the checker works. We ran the checker on each one blind and kept the first results, good or bad. Then we fixed what they showed. After each later change to the checker we ran it once on scenes nobody had drawn before, and the table shows the latest of those runs.
 
 | Simulated pictures | Fibs caught | Fibs missed | Honest pictures called a fib |
 |---|---|---|---|
 | Test shirt, first run, generator A | 125 of 160 (78%) | 11 of 160 (7%) | 16 of 40 (40%) |
 | Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
-| Test shirt, today, generator B | 167 of 191 (87%) | 15 of 191 (8%) | 0 of 40 (0%) |
+| Test shirt, today, generator B | 181 of 197 (92%) | 11 of 197 (6%) | 2 of 40 (5%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
-| Products, today, generator B | 193 of 198 (97%) | 2 of 198 (1%) | 3 of 40 (8%) |
+| Products, today, generator B | 184 of 198 (93%) | 0 of 198 (0%) | 1 of 40 (3%) |
 
 The rest went to a person. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
-npx tsx eval/blind.ts shirts 7002 40
-npx tsx eval/blind.ts products 7002 40
+npx tsx eval/blind.ts shirts 7003 40
+npx tsx eval/blind.ts products 7003 40
 ```
 
 ## What the first real try-ons showed
@@ -91,7 +91,7 @@ Our checker missed the last three at first. It now reads each digit, checks that
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
 - It does not check sleeves, necklines or collars.
 - It compares trousers and shoes with the original photo, but a change there only leads to a warning.
-- On the test shirt, it often misses a change that is only in the width (18 of 25 missed), the print surface (10 of 25) or the color (10 of 25). Missing or moved squares give most fibs away.
+- On the test shirt, it often misses a change that is only in the width (21 of 24 missed), the print surface (11 of 27) or the color (12 of 27). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
 - It cannot check a length on a photo that ends above the hem.
 - Results on our photo set may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.

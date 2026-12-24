@@ -2,10 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { preload } from "react-dom";
 import { getProduct } from "@/catalog/products";
-import { cell, matrix, shirtRun, verdictCounts } from "@/core/audit";
+import { cell, compare, matrix, shirtRun, verdictCounts } from "@/core/audit";
 import { isDone } from "@/core/domain";
 import { personName } from "@/core/people";
-import { SAMPLE_UPDATE as audit } from "@/sample";
+import { SAMPLE_FIRST, SAMPLE_UPDATE as audit } from "@/sample";
 import { pictureUrl } from "@/sample/urls";
 import { VerdictTag } from "@/ui/bits";
 import { Drawing } from "@/ui/drawing";
@@ -18,11 +18,16 @@ const DOOR = [
   { product: "orchard-check-top", person: "m4", title: "The print was redrawn, so the real photo stays" },
 ] as const;
 
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export default function Home() {
   const hero = shirtRun(audit, HERO_PERSON)!;
   const heroImage = pictureUrl(audit.id, hero.state.image);
   preload(heroImage, { as: "image", fetchPriority: "high" });
   const counts = verdictCounts(matrix(audit));
+  const drifts = compare(SAMPLE_FIRST, audit);
+  const better = drifts.filter((d) => d.drift === "better").length;
+  const worse = drifts.filter((d) => d.drift === "worse").length;
 
   return (
     <>
@@ -107,7 +112,7 @@ export default function Home() {
           <p className="mt-5 max-w-[56ch] text-lg">Engines get updated and nobody rings your shop. Run the same check again after a new version, a new product or a new photo, and see what got better and what got worse.</p>
         </div>
         <div className="border-l-4 border-ink pl-6">
-          <p className="text-lg">In the sample, a pretend update repaired one emblem and broke three other previews. Of {counts.safe + counts.warn + counts.check} previews, {counts.safe} are safe, {counts.warn} need a caption and {counts.check} need a look.</p>
+          <p className="text-lg">In the sample, a pretend update made {plural(better, "preview")} better and {worse} worse. Of {counts.safe + counts.warn + counts.check} previews, {counts.safe} are safe, {counts.warn} need a caption and {counts.check} need a look.</p>
           <Link href={`/audits/${audit.id}`} className="btn btn-plain mt-5">See what the update broke</Link>
         </div>
       </section>

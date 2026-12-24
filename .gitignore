@@ -16,3 +16,4 @@ next-env.d.ts
 # Written by next dev for coding agents
 AGENTS.md
 CLAUDE.md
+.data-e2e/

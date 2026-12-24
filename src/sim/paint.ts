@@ -19,7 +19,7 @@ export function blend(out: Raster, x: number, y: number, r: number, g: number, b
 export function roundShade(side: number): number {
   const s = clamp(side, -1, 1);
   const facing = Math.sqrt(1 - s * s);
-  return 0.6 + 0.42 * Math.max(0, facing * 0.86 - s * 0.5) + 0.04 * facing;
+  return 0.57 + 0.38 * Math.max(0, facing * 0.86 - s * 0.5) + 0.03 * facing;
 }
 
 /** Where a point sits on a limb: t runs 0 to 1 along it, side -1 to 1 across it. */

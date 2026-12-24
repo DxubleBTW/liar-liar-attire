@@ -105,7 +105,7 @@ export default function MethodPage() {
             </>
           ) : null}
           <h3 className="mt-12 text-2xl">The first tries, kept as they were</h3>
-          <p className="mb-4 mt-1 max-w-[66ch] text-soft">Each generator only gets to surprise us once. On real products our first version called 32 of 40 honest pictures a fib. We kept that result here and fixed the checker.</p>
+          <p className="mb-4 mt-1 max-w-[66ch] text-soft">Each generator only gets to surprise us once. On products our first version called 32 of 40 honest pictures a fib. We kept that result here and fixed the checker.</p>
           <ul>{first.map((r) => <RunRow key={r.name} run={r} />)}</ul>
         </div>
       </section>

@@ -7,7 +7,7 @@ import { AuditSchema, FailureSchema, ModeSchema, ReadingSchema, SourceSchema, Ve
 
 export const ApiErrorSchema = z.object({
   error: z.object({
-    code: z.enum(["bad-request", "not-found", "too-many-requests", "too-large", "bad-image", "consent-needed", "live-off", "conflict", "server"]),
+    code: z.enum(["bad-request", "not-found", "too-many-requests", "too-large", "bad-image", "consent-needed", "live-off", "conflict", "read-only", "server"]),
     message: z.string(),
     /** Seconds to wait, on too-many-requests only. */
     retryAfter: z.number().int().positive().optional(),

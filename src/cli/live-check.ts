@@ -10,6 +10,7 @@ import { PRODUCTS } from "@/catalog/products";
 import { matrix, progress, verdictCounts } from "@/core/audit";
 import { AuditSchema, type Audit, type Failure, type Run } from "@/core/domain";
 import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, personInfo } from "@/core/people";
+import { createAuditKeys } from "@/server/audit-keys";
 import type { CreditPurpose } from "@/server/contracts";
 import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
 import { garmentInput, titleOf } from "@/server/garments";
@@ -165,6 +166,8 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   const stuck = failedRuns.filter((r) => failureOf(r)?.retryable === false);
   const toDo = existing ? [...waitingRuns(existing), ...retryable] : newRuns(input);
   const address = `${APP_ADDRESS}/audits/${id}`;
+  // Anyone with the address can read the audit. Deciding needs a key, which this link hands to one browser.
+  const unlock = async (): Promise<string> => `${APP_ADDRESS}/api/audits/${id}/unlock?key=${await createAuditKeys(session.store.records).issue(id)}`;
 
   term.out(`Live check with Clothsy: "${plan.name}"`);
   if (plan.round > 1) term.out(`Round ${plan.round} buys every picture again, so you can see what changed since round ${plan.round - 1}.`);
@@ -182,7 +185,7 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   }
   if (existing && toDo.length === 0) {
     term.out("Nothing is left to do, so nothing will be sent.");
-    report(existing, term, address);
+    report(existing, term, address, await unlock());
     return progress(existing).failed > 0 ? 1 : 0;
   }
 
@@ -239,8 +242,7 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   if (!existing) await engine.create(input);
   // Only after the yes: a failed run back in the queue is work the person agreed to pay for.
   for (const run of retryable) await engine.retry(id, run.id);
-  // The web app has no live provider, so opening the page now would mark the waiting try-ons as failed.
-  term.out(`Keep ${address} closed until this finishes.`);
+  term.out(`You can watch it at ${address} while this runs.`);
   // Clothsy counts polls for the whole account. Each advance polls every running try-on once.
   const pacer = createPollPacer(deps.clock);
   const before = await engine.get(id);
@@ -257,11 +259,11 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
     await pacer.room(running);
     audit = await engine.advance(id, STEP_MS);
   }
-  report(audit, term, address);
+  report(audit, term, address, await unlock());
   return progress(audit).failed > 0 ? 1 : 0;
 }
 
-function report(audit: Audit, term: Terminal, address: string): void {
+function report(audit: Audit, term: Terminal, address: string, unlock: string): void {
   const p = progress(audit);
   const counts = verdictCounts(matrix(audit));
   term.out("");
@@ -269,4 +271,5 @@ function report(audit: Audit, term: Terminal, address: string): void {
   term.out(`Previews: ${counts.safe} safe to show, ${counts.warn} to show with a warning, ${counts.check} to check by hand.`);
   if (p.failed > 0) term.out("Some try-ons failed. The audit page says why for each one.");
   term.out(`Open the audit at ${address} (start the app with npm run dev first).`);
+  term.out(`To decide in your own browser, open this link once and keep it to yourself: ${unlock}`);
 }

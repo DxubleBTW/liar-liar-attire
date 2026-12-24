@@ -4,14 +4,14 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Clothsy } from "clothsy-ai";
+import type { Clothsy } from "clothsy-ai";
 import { z } from "zod";
 import { personInfo } from "@/core/people";
 import { CREDIT_PLAN, type CreditLedger, type CreditPurpose, type TryOnProvider } from "@/server/contracts";
 import { resultHostsOf } from "@/server/app";
 import { createLedger } from "@/server/ledger";
 import type { fetchImage } from "@/server/net/safe-fetch";
-import { createLiveProvider } from "@/server/providers/live";
+import { createClothsyClient, createLiveProvider } from "@/server/providers/live";
 import { requestKey, type RoundedRequest } from "@/server/providers/request-key";
 import { createFileStore } from "@/server/store/file-store";
 import { sha256Hex, type Store } from "@/server/store/memory-store";
@@ -45,7 +45,7 @@ export interface LiveWiring {
 }
 
 export const realWiring = (env: Record<string, string | undefined>): LiveWiring => ({
-  makeClient: (apiKey) => new Clothsy({ apiKey }),
+  makeClient: (apiKey) => createClothsyClient(apiKey),
   // Same host list as the web app, so both download results from the same places.
   resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
 });

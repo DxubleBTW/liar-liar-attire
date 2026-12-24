@@ -18,9 +18,9 @@ export interface ProductLabel { id: string; name: string; drawing: ReactNode }
 const SHORT: Record<Verdict, string> = { safe: "Safe", warn: "Warning", check: "By hand" };
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
-export function AuditView({ audit: loaded, baseline, products }: { audit: Audit; baseline: Audit | null; products: readonly ProductLabel[] }) {
+export function AuditView({ audit: loaded, baseline, products, canEdit }: { canEdit: boolean; audit: Audit; baseline: Audit | null; products: readonly ProductLabel[] }) {
   const sample = isSampleId(loaded.id);
-  const { audit: live, problem, resume } = useAdvancing(loaded);
+  const { audit: live, problem, resume, replace } = useAdvancing(loaded);
   const { overrides } = useSampleOverrides(loaded.id, sample);
   const audit = useMemo(() => (sample ? { ...live, overrides } : live), [live, overrides, sample]);
   const [only, setOnly] = useState<Verdict | null>(null);
@@ -44,6 +44,8 @@ export function AuditView({ audit: loaded, baseline, products }: { audit: Audit;
         ) : null}
 
         {state.waiting > 0 || problem ? <ProgressLine state={state} problem={problem} resume={resume} /> : null}
+
+        {state.waiting === 0 && state.failed > 0 ? <FailedTries audit={audit} canEdit={canEdit} onRetry={replace} /> : null}
 
         <div className="no-print mt-8 flex flex-wrap items-center gap-2" role="group" aria-label="Show only one verdict">
           <FilterButton active={only === null} onClick={() => setOnly(null)}>All {cells.length} previews</FilterButton>
@@ -100,7 +102,7 @@ export function AuditView({ audit: loaded, baseline, products }: { audit: Audit;
 
       <section className="wrap mt-14 grid gap-10 border-t-2 border-ink pt-8 md:grid-cols-2">
         <Speed audit={audit} />
-        <Take audit={audit} sample={sample} />
+        <Take audit={audit} sample={sample} canEdit={canEdit} />
       </section>
     </>
   );
@@ -120,7 +122,7 @@ async function advance(id: string): Promise<Reply> {
 }
 
 /** Drives a long audit with short requests. Closing the tab pauses it, opening it again carries on. */
-function useAdvancing(loaded: Audit): { audit: Audit; problem: string | null; resume: () => void } {
+function useAdvancing(loaded: Audit): { audit: Audit; problem: string | null; resume: () => void; replace: (audit: Audit) => void } {
   const [audit, setAudit] = useState(loaded);
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = audit.runs.some((r) => r.state.status === "queued" || r.state.status === "running");
@@ -139,7 +141,7 @@ function useAdvancing(loaded: Audit): { audit: Audit; problem: string | null; re
     }, 400);
     return () => { stopped = true; clearTimeout(timer); };
   }, [audit, waiting, problem]);
-  return { audit, problem, resume: () => setProblem(null) };
+  return { audit, problem, resume: () => setProblem(null), replace: setAudit };
 }
 
 function ProgressLine({ state, problem, resume }: { state: ReturnType<typeof progress>; problem: string | null; resume: () => void }) {
@@ -149,6 +151,43 @@ function ProgressLine({ state, problem, resume }: { state: ReturnType<typeof pro
       <p className="font-semibold tabular-nums">{problem ?? `Dressing and checking: ${finished} of ${state.total} pictures done.`}</p>
       <progress className="mt-2 h-3 w-full accent-ink" max={state.total} value={finished} aria-label="Pictures done" />
       {problem ? <button type="button" className="btn btn-small mt-3" onClick={resume}>Carry on</button> : null}
+    </div>
+  );
+}
+
+/** Says how many pictures never arrived, and offers another go when that can help. */
+function FailedTries({ audit, canEdit, onRetry }: { audit: Audit; canEdit: boolean; onRetry: (audit: Audit) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const failed = audit.runs.filter((r) => r.state.status === "failed");
+  const again = failed.filter((r) => r.state.status === "failed" && r.state.failure.retryable);
+  const retry = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    let last: Audit | null = null;
+    for (const run of again) {
+      const response = await fetch(`/api/audits/${audit.id}/runs/${encodeURIComponent(run.id)}/retry`, { method: "POST" }).catch(() => null);
+      const body: unknown = await response?.json().catch(() => null);
+      const reply = AuditReplySchema.safeParse(body);
+      if (!reply.success) {
+        const problem = ApiErrorSchema.safeParse(body);
+        setError(problem.success ? problem.data.error.message : "We could not start them again. Try again in a moment.");
+        break;
+      }
+      last = reply.data.audit;
+    }
+    setBusy(false);
+    if (last) onRetry(last);
+  };
+  return (
+    <div className="mt-6 max-w-2xl border-l-4 border-tape pl-4">
+      <p className="font-semibold">{failed.length} {failed.length === 1 ? "picture" : "pictures"} never arrived. We count that as &ldquo;could not check&rdquo;, not as a pass.</p>
+      {again.length === 0 ? null : audit.mode === "live" ? (
+        <p className="mt-1 text-soft">Run the same live-check command again. It picks up the {again.length} that can be tried again and shows the price first.</p>
+      ) : canEdit ? (
+        <button type="button" className="btn btn-small no-print mt-3" disabled={busy} onClick={retry}>{busy ? "Starting" : `Try ${again.length === 1 ? "it" : `${again.length} of them`} again`}</button>
+      ) : null}
+      {error ? <p role="alert" className="mt-2 text-scorch-ink">{error}</p> : null}
     </div>
   );
 }
@@ -269,7 +308,7 @@ function Speed({ audit }: { audit: Audit }) {
   );
 }
 
-function Take({ audit, sample }: { audit: Audit; sample: boolean }) {
+function Take({ audit, sample, canEdit }: { audit: Audit; sample: boolean; canEdit: boolean }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -288,10 +327,10 @@ function Take({ audit, sample }: { audit: Audit; sample: boolean }) {
         <button type="button" className="btn btn-small btn-plain" onClick={() => window.print()}>Print report</button>
         <button type="button" className="btn btn-small btn-plain" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setCopied(true), () => setError("Copy the address from your browser’s address bar."))}>{copied ? "Link copied" : "Copy link"}</button>
       </div>
-      <p className="mt-3 max-w-[52ch] text-[0.95rem] text-soft">{sample ? "Decisions you make on this sample stay in this browser and are not part of the downloads." : "Anyone with the link can read this check. The address is long and random, so nobody can guess it."}</p>
+      <p className="mt-3 max-w-[52ch] text-[0.95rem] text-soft">{sample ? "Decisions you make on this sample stay in this browser and are not part of the downloads." : canEdit ? "Anyone with the link can read this check. Only this browser can change decisions or delete it." : "You are reading a shared check. Only the browser that started it can change it."}</p>
       <div className="mt-5 flex flex-wrap gap-2">
         <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>
-        {!sample && !asking ? <button type="button" className="btn btn-small btn-plain" onClick={() => setAsking(true)}>Delete this check</button> : null}
+        {canEdit && !asking ? <button type="button" className="btn btn-small btn-plain" onClick={() => setAsking(true)}>Delete this check</button> : null}
       </div>
       {asking ? (
         <div className="mt-4 border-l-4 border-scorch pl-4">

@@ -203,12 +203,17 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
           : { status: "done", image: `/api/live/${record.id}/image`, source: record.state.source, latencyMs: record.state.latencyMs, reading: record.state.reading },
   });
 
-  /** Reads a try, deleting it when it has expired. */
+  /** Reads a try that may still be shown. An expired or half-deleted one is gone for the reader, even if the disk is busy. */
   async function fresh(id: string): Promise<StoredTry | null> {
     const record = await load(id);
     if (!record) return null;
     if (!record.deleting && !expired(record)) return record;
-    await remove(id);
+    try {
+      await remove(id);
+    } catch (error) {
+      // The next sweep tries again.
+      logError("live-delete", error);
+    }
     return null;
   }
 
@@ -274,6 +279,7 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
         try {
           await fresh(id);
         } catch (error) {
+          // One unreadable record must not stop the rest from being cleaned up.
           logError("live-sweep", error);
         }
       }

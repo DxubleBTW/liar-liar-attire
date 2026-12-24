@@ -4,7 +4,7 @@
  */
 import { isIP } from "node:net";
 import path from "node:path";
-import { Clothsy, DEFAULT_BASE_URL } from "clothsy-ai";
+import { DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
 import { AuditSchema, type Audit } from "@/core/domain";
 import { fibsFor, photoOf, seedOf } from "@/sample/scenario";
@@ -12,6 +12,7 @@ import sampleFirst from "@/sample/data/sample-first.json";
 import sampleUpdate from "@/sample/data/sample-update.json";
 import type { TryOnProvider } from "./contracts";
 import { createEngine, type Engine } from "./engine";
+import { createAuditKeys, type AuditKeys } from "./audit-keys";
 import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
 import { createPhotoSource, type PhotoSource } from "./photos";
@@ -56,6 +57,8 @@ export interface App {
   /** True when TRUST_PROXY is "yes": only then is x-forwarded-for used to tell clients apart. */
   readonly trustProxy: boolean;
   readonly now: () => Date;
+  /** Decides who may change a check. Everyone with its address can read it. */
+  readonly auditKeys: AuditKeys;
   /** Saved Clothsy results. summary() is null when there are none, and also when the pack cannot be read. */
   readonly replay: { summary(): Promise<ReplaySummary | null> };
   /** The read-only sample audits, or null for any other id. */
@@ -184,6 +187,7 @@ export function createApp(options: AppOptions): App {
     limits,
     trustProxy: env.TRUST_PROXY === "yes",
     now,
+    auditKeys: createAuditKeys(store.records),
     replay,
     sampleAudit(id) {
       if (!isSampleId(id)) return null;

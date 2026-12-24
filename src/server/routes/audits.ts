@@ -1,12 +1,13 @@
 /** Audits: create, read, run, retry a run, delete, decide by hand and export. The sample audits can be read and exported only. */
 import type { z } from "zod";
 import { PRODUCTS } from "@/catalog/products";
-import { exportRows } from "@/core/audit";
+import { cell, exportRows } from "@/core/audit";
 import { AuditSchema, cellKey, type Audit } from "@/core/domain";
 import { auditToJson, rowsToCsv } from "@/core/export";
 import { DRAWN_PEOPLE, personName } from "@/core/people";
 import { NewAuditSchema, OverrideInputSchema } from "@/shared/api";
 import type { App } from "@/server/app";
+import { editCookie } from "@/server/audit-keys";
 import { AuditMissing, RunMissing, RunNotRetryable } from "@/server/engine";
 import {
   apiError, badRequest, clientKey, decodeParam, guarded, json, limit, MESSAGES, noContent, notFound, readJson, safeFileName, wrongOrigin,
@@ -55,7 +56,7 @@ export const createAudit = (app: App) => (request: Request): Promise<Response> =
       name: input.name, mode: input.mode, ...(input.mode === "simulated" ? { scenario: input.scenario } : {}), productIds: input.productIds, personIds: input.personIds,
       repeats: input.repeats, control: input.control, baselineId: input.baselineId,
     });
-    return json({ audit }, 201);
+    return json({ audit }, 201, { "set-cookie": editCookie(request, audit.id, await app.auditKeys.issue(audit.id)) });
   });
 
 /**
@@ -74,6 +75,23 @@ async function replayRefusal(app: App, input: Extract<NewAuditBody, { mode: "rep
 
 type IdParams = { id: string };
 
+const NOT_YOURS = "Only the browser that started this check can change it. You can read and download everything.";
+const notYours = async (app: App, request: Request, id: string): Promise<Response | null> =>
+  (await app.auditKeys.mayEdit(id, request.headers.get("cookie"))) ? null : apiError(403, "read-only", NOT_YOURS);
+
+/** Opens editing in this browser. Paid checks start on the command line, which prints this link once. */
+export const unlockAudit = (app: App) => (request: Request, params: Promise<IdParams>): Promise<Response> =>
+  guarded("GET /api/audits/[id]/unlock", async () => {
+    const { id } = await params;
+    if (!isAuditId(id)) return badId();
+    const key = new URL(request.url).searchParams.get("key") ?? "";
+    if (!(await app.auditKeys.fits(id, key))) return apiError(403, "read-only", "This unlock link does not fit this check.");
+    return new Response(null, {
+      status: 303,
+      headers: { location: `/audits/${id}`, "set-cookie": editCookie(request, id, key), "cache-control": "no-store", "referrer-policy": "no-referrer" },
+    });
+  });
+
 export const getAudit = (app: App) => (_request: Request, params: Promise<IdParams>): Promise<Response> =>
   guarded("GET /api/audits/[id]", async () => {
     const { id } = await params;
@@ -89,7 +107,12 @@ export const deleteAudit = (app: App) => (request: Request, params: Promise<IdPa
     const { id } = await params;
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
+    // Deleting twice is fine: the second time there is nothing left to protect.
+    if (!(await app.engine.get(id))) return noContent();
+    const refused = await notYours(app, request, id);
+    if (refused) return refused;
     await app.engine.remove(id);
+    await app.auditKeys.forget(id);
     return noContent();
   });
 
@@ -125,6 +148,9 @@ export const retryRun = (app: App) => (request: Request, params: Promise<RunPara
     const { id, run } = await params;
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
+    if (!(await app.engine.get(id))) return noAudit();
+    const refused = await notYours(app, request, id);
+    if (refused) return refused;
     try {
       return json({ audit: await app.engine.retry(id, decodeParam(run)) });
     } catch (error) {
@@ -137,8 +163,8 @@ export const retryRun = (app: App) => (request: Request, params: Promise<RunPara
 
 type OverrideParams = { id: string; key: string };
 
-/** Checks shared by setting and clearing an override. Returns the audit id and cell key, or the reply to send. */
-async function overrideTarget(app: App, request: Request, params: Promise<OverrideParams>): Promise<{ id: string; key: string } | Response> {
+/** Checks shared by setting and clearing an override. Returns the audit and cell key, or the reply to send. */
+async function overrideTarget(app: App, request: Request, params: Promise<OverrideParams>): Promise<{ id: string; audit: Audit; key: string } | Response> {
   const origin = wrongOrigin(request);
   if (origin) return origin;
   const { id, key: rawKey } = await params;
@@ -146,9 +172,11 @@ async function overrideTarget(app: App, request: Request, params: Promise<Overri
   if (app.sampleAudit(id)) return readOnly();
   const audit = await app.engine.get(id);
   if (!audit) return noAudit();
+  const refused = await notYours(app, request, id);
+  if (refused) return refused;
   const key = decodeParam(rawKey);
   const cells = audit.productIds.flatMap((productId) => audit.personIds.map((personId) => cellKey(productId, personId)));
-  return cells.includes(key) ? { id, key } : noCell();
+  return cells.includes(key) ? { id, audit, key } : noCell();
 }
 
 const missingAsNotFound = async (work: () => Promise<Audit>): Promise<Response> => {
@@ -166,6 +194,11 @@ export const putOverride = (app: App) => (request: Request, params: Promise<Over
     if (target instanceof Response) return target;
     const body = await readJson(request, OverrideInputSchema);
     if (!body.ok) return body.reply;
+    // Nobody can approve a picture that does not exist yet. Holding a preview back is always allowed.
+    const [productId = "", personId = ""] = target.key.split("~");
+    if (body.value.verdict !== "check" && cell(target.audit, productId, personId).decision === null) {
+      return apiError(409, "conflict", "This preview has not finished, so it cannot be approved yet.");
+    }
     return missingAsNotFound(() => app.engine.override(target.id, target.key, body.value));
   });
 

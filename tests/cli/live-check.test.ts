@@ -9,6 +9,7 @@ import { garmentInput, titleOf } from "@/server/garments";
 import { createPhotoSource } from "@/server/photos";
 import { createReplayProvider } from "@/server/providers/replay";
 import { createReplayPack, REPLAY_INDEX_FILE, ReplayIndexSchema } from "@/server/replay-pack";
+import { createAuditKeys } from "@/server/audit-keys";
 import { createFileStore } from "@/server/store/file-store";
 import { busiestMinute, fakeClock, fakeClothsy, fakeTerminal, readyEnv, tempDir, toolDeps, type FakeClock, type FakeClothsy } from "./fakes";
 
@@ -78,7 +79,9 @@ describe("live check", () => {
     const audit = AuditSchema.parse(await createFileStore(dataDir).records.read("audits", AUDIT_ID));
     expect(audit.mode).toBe("live");
     expect(audit.runs.every(isDone)).toBe(true);
-    expect(terminal.lines.at(-1)).toBe(`Open the audit at http://localhost:3000/audits/${AUDIT_ID} (start the app with npm run dev first).`);
+    expect(terminal.lines.at(-2)).toBe(`Open the audit at http://localhost:3000/audits/${AUDIT_ID} (start the app with npm run dev first).`);
+    const key = new RegExp(`keep it to yourself: http://localhost:3000/api/audits/${AUDIT_ID}/unlock\\?key=(\\S+)$`).exec(terminal.lines.at(-1) ?? "")?.[1];
+    expect(await createAuditKeys(createFileStore(dataDir).records).fits(AUDIT_ID, key ?? "")).toBe(true);
   });
 
   it("a second run of the same plan sends nothing and asks nothing", async () => {

@@ -6,7 +6,7 @@ import { cell, leadRun, shirtRun } from "@/core/audit";
 import { isDone, type Audit } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { photoUrl, pictureUrl } from "@/sample/urls";
-import { loadAudit } from "@/ui/audit-data";
+import { mayEdit, loadAudit } from "@/ui/audit-data";
 import { CHECK_NAME, EvidenceRow, pictureLabel, sourceLine } from "@/ui/bits";
 import { DecisionPanel } from "@/ui/decision-panel";
 import { Drawing } from "@/ui/drawing";
@@ -86,7 +86,7 @@ export default async function EvidencePage(props: Props) {
             <p className="mt-3 text-[0.95rem] text-soft">{sourceLine(run.state.source)}</p>
           </div>
           <div>
-            <DecisionPanel auditId={audit.id} productId={product.id} personId={person.id} decision={c.decision} saved={c.override} setAside={c.setAside} />
+            <DecisionPanel auditId={audit.id} productId={product.id} personId={person.id} decision={c.decision} saved={c.override} setAside={c.setAside} canEdit={await mayEdit(audit.id)} />
 
             <section className="mt-12" aria-labelledby="own">
               <div className="grid grid-cols-[6.5rem_1fr] items-end gap-5">

@@ -1,12 +1,17 @@
 /** Applies print lies to a garment before it goes on the mannequin. */
 import { fromLinear, hexToRgb, linearToOklab, oklabToLinear, rgbToOklab, toLinear, toOklch, type Oklab } from "@/core/image/color";
 import type { Raster } from "@/core/image/raster";
-import { CANVAS, PALETTE, type InkColor, type ShirtDesign } from "@/core/shirt/design";
+import { CANVAS, PALETTE, type InkColor, type Rect, type ShirtDesign } from "@/core/shirt/design";
 import { printedMarks, shapesToRaster, shirtShapes, type PrintedMark } from "@/core/shirt/shapes";
 import type { Lie } from "./changes";
 
 /** A flat garment picture. Transparent outside the garment. */
-export interface FlatGarment { raster: Raster; scale: number }
+export interface FlatGarment {
+  raster: Raster;
+  scale: number;
+  /** Box around a printed logo, in garment units, and the fabric under it. Lets a lost-logo lie erase it. */
+  logo?: { rect: Rect; fabric: string };
+}
 
 export const TEXTURE_SCALE = 0.5;
 
@@ -81,6 +86,31 @@ export const dressDesign = (design: ShirtDesign, lies: readonly Lie[]): { garmen
   const printed = applyPrintLies(design, lies);
   return { garment: { raster: shapesToRaster(shirtShapes(design, printed), TEXTURE_SCALE), scale: TEXTURE_SCALE }, printed };
 };
+
+/**
+ * A try-on that drops the emblem: the logo box becomes plain fabric. Only opaque pixels change, so the garment
+ * outline stays the same. Garments without a logo come back untouched.
+ */
+export function eraseLogo(garment: FlatGarment, lies: readonly Lie[]): FlatGarment {
+  const { raster, scale, logo } = garment;
+  if (!logo || !lies.some((l) => l.kind === "lost-logo")) return garment;
+  const [r, g, b] = hexToRgb(logo.fabric);
+  const data = raster.data.slice();
+  const x0 = Math.max(0, Math.floor(logo.rect.x * scale));
+  const y0 = Math.max(0, Math.floor(logo.rect.y * scale));
+  const x1 = Math.min(raster.width, Math.ceil((logo.rect.x + logo.rect.w) * scale));
+  const y1 = Math.min(raster.height, Math.ceil((logo.rect.y + logo.rect.h) * scale));
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const p = (y * raster.width + x) * 4;
+      if (data[p + 3] === 0) continue;
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+    }
+  }
+  return { ...garment, raster: { ...raster, data } };
+}
 
 /** Color lies for product pictures, where there is no list of marks to repaint. Whites and greys are left alone. */
 export function recolor(garment: FlatGarment, lies: readonly Lie[]): FlatGarment {

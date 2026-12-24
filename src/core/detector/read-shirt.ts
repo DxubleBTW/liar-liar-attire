@@ -10,9 +10,11 @@ import { readHem, type HemReading, type HemStart } from "./hem";
 import { lightNear, readMarks, type LineEvent, type MarkResult, type MarksReport } from "./marks";
 import { locate, type Located } from "./locate";
 import { readNumeral } from "./numerals";
+import { readStripes } from "./read-stripes";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "./thresholds";
 
 export function readTestShirt(image: Raster, design: ShirtDesign): Reading {
+  if (design.id === "stripes") return readStripes(image, design);
   const started = performance.now();
   const found = locate(image, design, T.minMarksFound);
   const report = found ? readMarks(image, design, found) : null;

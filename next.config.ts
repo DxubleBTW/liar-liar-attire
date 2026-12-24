@@ -18,8 +18,11 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
-  // The photo files are read from disk at run time, so the server bundle must carry them.
-  outputFileTracingIncludes: { "/api/**": ["./assets/people/*.jpg"] },
+  // Photos and saved Clothsy results are read from disk at run time, so the server bundle must carry them.
+  outputFileTracingIncludes: {
+    "/api/**": ["./assets/people/*.jpg", "./assets/replay/**"],
+    "/audits/**": ["./assets/replay/**"],
+  },
   serverExternalPackages: ["sharp"],
   // Only public pictures may be resized and cached. A visitor's own photo or result (/api/live) never is.
   images: { localPatterns: ["/sample/**", "/api/images/**", "/api/people/**", "/api/shirt/**"].map((pathname) => ({ pathname, search: "" })) },

@@ -152,7 +152,7 @@ async function withLockFile<T>(lockFile: string, task: () => Promise<T>): Promis
 }
 
 function createBlobStore(dir: string): BlobStore {
-  const fileFor = (hash: ContentHash, mime: ImageMime): string => path.join(dir, `${hash}.${EXTENSIONS[mime]}`);
+  const fileFor = (hash: ContentHash, mime: ImageMime): string => path.join(/*turbopackIgnore: true*/ dir, `${hash}.${EXTENSIONS[mime]}`);
 
   /** Bytes of the stored file for this hash, but only if they still match the hash. */
   async function findIntact(hash: ContentHash): Promise<{ bytes: Uint8Array; mime: ImageMime } | null> {

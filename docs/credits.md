@@ -78,7 +78,7 @@ A shopper's result is also the ledger's saved result for that request. Privacy w
 - A result that was paid for but could not be measured for a shopper is discarded the same way.
 - The `private-blobs/<hash>` marker stays, so the same bytes coming back later are still private.
 
-Expired tries are deleted only when they are read or when a new `POST /api/live` runs its sweep.
+Expired tries are deleted when they are read, when any `/api/live` route runs its sweep, and every 10 minutes while the app runs (`app-instance.ts`). On a host that stops idle processes, nothing runs between requests.
 
 Deleting an audit (`DELETE /api/audits/[id]`) does not touch the ledger. It keeps every picture the ledger still points to.
 

@@ -219,7 +219,7 @@ Reply (`GateReplySchema`):
 | Field | Meaning |
 |---|---|
 | `show` | `"preview"`: show the try-on. `"caption"`: show it with the caption. `"photo"`: show the normal product photo. |
-| `image` | Address of the try-on picture, or `null`. For the sample audits it is `/sample/<hash>.jpg`. Otherwise it is `/api/images/<hash>`. It is the first finished try of the pair. |
+| `image` | Address of the try-on picture, or `null`. For the sample audits it is `/sample/<hash>.jpg`. Otherwise it is `/api/images/<hash>`. With several tries it is the one that looked worst, the same one the evidence page opens with. |
 | `caption` | The text to show with a `"caption"` answer, otherwise `null`. |
 | `label` | Always shown with the try-on: `"Simulated try-on"` for simulated audits, `"AI-generated try-on"` otherwise. |
 | `mode` | `simulated`, `replay`, `live`, or `null` when there is no audit. |

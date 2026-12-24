@@ -8,23 +8,24 @@ import { calibrate, type Calibration } from "@/core/product/calibrate";
 import { readProduct } from "@/core/product/read-product";
 import { createDesign } from "@/core/shirt/design";
 import { CALM, type Harmless, type Lie } from "@/sim/changes";
-import { MANNEQUINS } from "@/sim/people";
+import { MANNEQUINS, type Mannequin } from "@/sim/people";
 import { renderGarmentTryOn, renderPerson, renderShirtTryOn } from "@/sim/render";
 
 const design = createDesign("blocks");
 const SCALE = 0.5;
 const SEED = 4;
 
-interface Person { who: number; harmless: Harmless; before: Raster; calibration: Calibration | null }
-function person(who: number, harmless: Partial<Harmless> = {}, shirtLies: Lie[] = []): Person {
+interface Person { body: Mannequin; harmless: Harmless; before: Raster; calibration: Calibration | null }
+function person(who: number, harmless: Partial<Harmless> = {}, shirtLies: Lie[] = [], backdrop = MANNEQUINS[who]!.backdrop): Person {
+  const body = { ...MANNEQUINS[who]!, backdrop };
   const h = { ...CALM, ...harmless };
-  const shirt = renderShirtTryOn(MANNEQUINS[who]!, design, { harmless: h, lies: shirtLies, seed: SEED }).image;
-  return { who, harmless: h, before: renderPerson(MANNEQUINS[who]!, h, SEED), calibration: calibrate(shirt, design, readTestShirt(shirt, design)) };
+  const shirt = renderShirtTryOn(body, design, { harmless: h, lies: shirtLies, seed: SEED }).image;
+  return { body, harmless: h, before: renderPerson(body, h, SEED), calibration: calibrate(shirt, design, readTestShirt(shirt, design)) };
 }
 function read(p: Person, id: ProductId, lies: Lie[] = [], swapFor?: ProductId): Reading {
   const { hemY, logo, stripes } = getProduct(id);
   const worn = { raster: productRaster(swapFor ?? id, SCALE), scale: SCALE };
-  const image = renderGarmentTryOn(MANNEQUINS[p.who]!, worn, { harmless: p.harmless, lies, seed: SEED }).image;
+  const image = renderGarmentTryOn(p.body, worn, { harmless: p.harmless, lies, seed: SEED }).image;
   return readProduct({ image, before: p.before, calibration: p.calibration }, { flat: productRaster(id, SCALE), scale: SCALE, hemY, logo, stripes });
 }
 const of = (r: Reading, check: CheckId): Finding => r.findings.find((f) => f.check === check)!;
@@ -91,7 +92,8 @@ describe("when the evidence is too weak", () => {
     expect(of(r, "length").outcome).toBe("unchecked");
     expect(of(r, "print").outcome).toBe("unchecked");
   });
-  it("does not guess an outline when pale fabric meets a pale wall", () => {
-    expect(of(read(calm, "boxy-block-tee"), "silhouette").outcome).toBe("unchecked");
+  it("does not guess an outline when the wall has the fabric's own color", () => {
+    const cream = person(1, {}, [], ["#f4efe2", "#f1ecde"]);
+    expect(of(read(cream, "boxy-block-tee"), "silhouette").outcome).toBe("unchecked");
   });
 });

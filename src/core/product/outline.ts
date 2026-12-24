@@ -9,6 +9,11 @@ import { dyeDistance, type Dye } from "./flatten";
 
 const nearest = (lab: Oklab, dyes: readonly { lab: Oklab }[]): number => Math.min(...dyes.map((d) => dyeDistance(lab, d.lab)));
 
+/** Fabric turns away from the light at the sides, so there a dye may be up to this much darker (as a share of its OKLab length). */
+const SHADES = [1.02, 0.97, 0.92, 0.87, 0.82, 0.77];
+const nearestShade = (lab: Oklab, dyes: readonly { lab: Oklab }[]): number =>
+  Math.min(...dyes.flatMap((d) => SHADES.map((k) => dyeDistance(lab, { L: d.lab.L * k, a: d.lab.a * k, b: d.lab.b * k }))));
+
 export interface HemWalk { gx: number; endsAt: number | null; why: "found" | "picture-edge" | "same-color" | "unclear" }
 
 /** What the person wears below, read from their photo well under any top. */
@@ -63,6 +68,9 @@ export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes:
 /** Color units between fabric and wall before we trust an edge. The photo itself shows the wall at every point, so little is enough. */
 const CLEAR = 3.5;
 
+/** This close to the wall's color we call it wall. Shaded fabric passes through that color too, but only for a few pixels. */
+const WALL = 2.2;
+
 export interface Width { left: number; right: number; y: number }
 
 /**
@@ -76,9 +84,16 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
     return colors.length < 3 ? null : linearToOklab(...divide([0, 1, 2].map((i) => colors.reduce((s, c) => s + c[i]!, 0) / 3) as unknown as Parameters<typeof divide>[0], light));
   };
   const rim = Math.max(3, Math.round(image.width * 0.04));
-  const backdrop = [1, image.width - 2 - rim].flatMap((x0) => Array.from({ length: rim }, (_, i) => lab(before, x0 + i))).filter((l): l is Oklab => l !== null);
-  if (backdrop.length < rim) return null;
-  const back: Oklab = { L: median(backdrop.map((l) => l.L)), a: median(backdrop.map((l) => l.a)), b: median(backdrop.map((l) => l.b)) };
+  const typical = (labs: readonly Oklab[]): Oklab => ({ L: median(labs.map((l) => l.L)), a: median(labs.map((l) => l.a)), b: median(labs.map((l) => l.b)) });
+  const [wallLeft, wallRight] = [1, image.width - 2 - rim].map((x0) => Array.from({ length: rim }, (_, i) => lab(before, x0 + i)).filter((l): l is Oklab => l !== null));
+  if (!wallLeft?.length || !wallRight?.length) return null;
+  const back = typical([...wallLeft, ...wallRight]);
+  const [atLeft, atRight] = [typical(wallLeft), typical(wallRight)];
+  // Walls are rarely lit evenly, so the wall behind the shirt is blended from both sides.
+  const wallAt = (x: number): Oklab => {
+    const t = x / image.width;
+    return { L: atLeft.L + (atRight.L - atLeft.L) * t, a: atLeft.a + (atRight.a - atLeft.a) * t, b: atLeft.b + (atRight.b - atLeft.b) * t };
+  };
   // Pale fabric on a pale wall has no edge we can trust. Skip this line unless enough of it is a clearly different color.
   const local = Array.from({ length: 41 }, (_, i) => lab(image, center.x + ((i - 20) / 20) * reach * 0.28)).filter((l): l is Oklab => l !== null);
   const distinct = dyes.filter((d) => dyeDistance(d.lab, back) >= CLEAR);
@@ -95,9 +110,12 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
       const now = lab(image, x);
       const then = lab(before, x);
       if (!now || !then) return null;
-      const own = nearest(now, distinct);
-      // The old photo only speaks for the outside where it does not show the old top.
-      const outside = Math.min(dyeDistance(now, back), tee && dyeDistance(then, tee) > 9 ? dyeDistance(now, then) : Infinity);
+      // Where the old photo shows wall or arm at this very spot, it is the best witness for the outside. Where it shows
+      // the old top, only the wall's general color can speak, and shaded fabric may look much like it: that takes more.
+      const elsewhere = tee === null || dyeDistance(then, tee) > 9;
+      const wall = dyeDistance(now, wallAt(x));
+      const outside = elsewhere ? Math.min(dyeDistance(now, then), wall + 1) : wall < WALL || dyeDistance(now, then) < WALL ? 0 : Math.min(wall, dyeDistance(now, then)) + 2;
+      const own = nearestShade(now, distinct);
       if (own <= outside) {
         last = d;
         misses = 0;

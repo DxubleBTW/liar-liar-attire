@@ -39,8 +39,10 @@ function draw(m: Mannequin, request: TryOnRequest, plan: SimulationPlan): Simula
   const style = { lies: plan.lies, harmless: plan.harmless, seed: plan.seed };
   if (kind === "control") return renderShirtTryOn(m, createDesign("plain"), style);
   if (kind === "test-shirt") return isDesignId(id) ? renderShirtTryOn(m, createDesign(id), style) : null;
-  if (!PRODUCTS.some((p) => p.id === id)) return null;
-  return renderGarmentTryOn(m, { raster: productRaster(id, PRODUCT_SCALE), scale: PRODUCT_SCALE }, style);
+  const product = PRODUCTS.find((p) => p.id === id);
+  if (!product) return null;
+  const logo = product.logo ? { logo: { rect: product.logo, fabric: product.baseColor } } : {};
+  return renderGarmentTryOn(m, { raster: productRaster(id, PRODUCT_SCALE), scale: PRODUCT_SCALE, ...logo }, style);
 }
 
 function encodeJpeg(image: Raster, quality: number): Promise<Buffer> {

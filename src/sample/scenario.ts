@@ -29,11 +29,13 @@ const FIBS: Record<SimulatedEngine, Record<string, readonly Lie[]>> = {
   first: {
     "m3~halfmoon-logo-tee": [{ kind: "lost-logo" }],
     "m2~everyday-ochre-tee": [hue(14, 0.86, 0.03)],
-    "m4~boxy-block-tee": [{ kind: "short-hem", rows: 1 }],
+    // This garment is already cut 1.3 rows shorter, so the first part of the cut removes nothing.
+    "m4~boxy-block-tee": [{ kind: "short-hem", rows: 2.4 }],
   },
   update: {
     "m2~everyday-ochre-tee": [hue(38, 0.8, 0.05)],
-    "m4~boxy-block-tee": [{ kind: "short-hem", rows: 1 }],
+    // This garment is already cut 1.3 rows shorter, so the first part of the cut removes nothing.
+    "m4~boxy-block-tee": [{ kind: "short-hem", rows: 2.4 }],
     "m1~harbor-stripe-tee": [{ kind: "short-hem", rows: 2.2 }],
     "m3~fern-print-top": [{ kind: "narrow", factor: 0.8 }],
     "m4~orchard-check-top": [{ kind: "warped-print", amount: 0.45, waves: 3 }],

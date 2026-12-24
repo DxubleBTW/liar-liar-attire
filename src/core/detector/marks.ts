@@ -125,7 +125,7 @@ export function readMarks(image: Raster, design: ShirtDesign, found: Located): M
     return result("present", "Found where it should be.", base);
   });
   tradePlaces(results, palette);
-  if (shapeIsClear) markBridges(image, results);
+  if (softness <= T.softForGaps) markBridges(image, design, found.surface, results);
   forgiveCovered(results);
 
   const inks: MarksReport["inks"] = {};
@@ -227,21 +227,39 @@ function forgiveCovered(results: MarkResult[]): void {
   }
 }
 
-/** Ink running across the bare fabric between two neighbors. */
-function markBridges(image: Raster, results: MarkResult[]): void {
+/** Points along the shared side of two neighbors, as shares of a square, and how far off the fitted surface may be. */
+const ALONG = [-0.24, -0.12, 0, 0.12, 0.24];
+const SLACK = [-0.05, 0, 0.05];
+const MIN_GAP_PIXELS = 3;
+
+/**
+ * Ink running across the bare fabric between two neighbors, side by side or one below the other. The place comes from
+ * the fitted surface, not from the squares: ink that ran out makes its own square look longer and hides the gap.
+ */
+function markBridges(image: Raster, design: ShirtDesign, surface: Located["surface"], results: MarkResult[]): void {
   const at = new Map(results.map((r) => [r.id, r]));
+  const joined: [MarkResult, MarkResult][] = [];
   for (const a of results) {
-    const b = at.get(`R${a.mark.row + 1}C${a.mark.col + 2}`);
-    if (!b?.cell || !a.cell || a.state !== "present" || b.state !== "present" || !a.cell.lab || !b.cell.lab) continue;
-    const from = inFrame(a.cell.frame, 1, 0);
-    const to = inFrame(b.cell.frame, -1, 0);
-    const down = a.cell.frame.halfDown;
-    const inked = [-0.25, -0.1, 0.1, 0.25].filter((t) => {
-      const c = pixelAt(image, (from.x + to.x) / 2 + down.x * t, (from.y + to.y) / 2 + down.y * t);
-      return c !== null && !isFabric(divide(c, a.cell!.white), 0.14);
-    });
-    const gap = Math.hypot(to.x - from.x, to.y - from.y);
-    if (inked.length < 4 || gap < 3) continue;
+    for (const [down, right] of [[0, 1], [1, 0]] as const) {
+      const b = at.get(`R${a.mark.row + 1 + down}C${a.mark.col + 1 + right}`);
+      if (!b?.cell || !a.cell || a.state !== "present" || b.state !== "present" || !a.cell.lab || !b.cell.lab) continue;
+      if (Math.abs(a.cell.row - b.cell.row) + Math.abs(a.cell.col - b.cell.col) !== 1) continue;
+      const col = (a.cell.col + b.cell.col) / 2;
+      const row = (a.cell.row + b.cell.row) / 2;
+      const middle = surface.at(col, row);
+      const { perCol, perRow } = surface.slope(col, row);
+      const [across, along] = right ? [perCol, perRow] : [perRow, perCol];
+      const gap = right ? 1 - design.marks[0]!.rect.w / design.pitchX : 1 - design.marks[0]!.rect.h / design.pitchY;
+      if (gap * Math.hypot(across.x, across.y) < MIN_GAP_PIXELS) continue;
+      const white = a.cell.white;
+      const bare = (t: number): boolean => SLACK.some((o) => {
+        const c = pixelAt(image, middle.x + across.x * o + along.x * t, middle.y + across.y * o + along.y * t);
+        return c !== null && isFabric(divide(c, white), 0.14);
+      });
+      if (ALONG.filter(bare).length <= 1) joined.push([a, b]);
+    }
+  }
+  for (const [a, b] of joined) {
     a.state = b.state = "changed";
     a.note = `${SHAPE_NOTES.bridge}${b.number}.`;
     b.note = `${SHAPE_NOTES.bridge}${a.number}.`;

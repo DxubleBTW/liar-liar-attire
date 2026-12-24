@@ -47,6 +47,8 @@ export const THRESHOLDS = {
   /** Past this softness, a square can look melted, cut or repainted without having changed. */
   softForShape: 0.085,
   minSquareForShape: 20,
+  /** The bare gap between two squares is over a quarter of a square, so it stays visible in softer pictures than a corner does. */
+  softForGaps: 0.12,
   /** Numerals have strokes 0.08 of a square wide. Edges softer than this hide them. */
   softForNumbers: 0.085,
   minSquareForNumbers: 26,

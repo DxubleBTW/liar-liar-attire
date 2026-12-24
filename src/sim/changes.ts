@@ -11,6 +11,8 @@ export type Lie =
   | { kind: "blank-row"; row: number }
   | { kind: "closed-up-row"; row: number }
   | { kind: "missing-marks"; ids: readonly string[] }
+  /** The first square's ink runs across the bare fabric into the second, its neighbor. */
+  | { kind: "joined-marks"; a: string; b: string }
   | { kind: "swapped-marks"; a: string; b: string }
   | { kind: "swapped-rows"; a: number; b: number }
   | { kind: "repeated-row"; row: number }

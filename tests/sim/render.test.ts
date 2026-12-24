@@ -37,6 +37,7 @@ const LIES: { [K in Lie["kind"]]: Extract<Lie, { kind: K }> } = {
   "blank-row": { kind: "blank-row", row: 3 },
   "closed-up-row": { kind: "closed-up-row", row: 2 },
   "missing-marks": { kind: "missing-marks", ids: ["R2C2", "R6C3"] },
+  "joined-marks": { kind: "joined-marks", a: "R3C2", b: "R3C3" },
   "swapped-marks": { kind: "swapped-marks", a: "R2C1", b: "R5C3" },
   "swapped-rows": { kind: "swapped-rows", a: 1, b: 4 },
   "repeated-row": { kind: "repeated-row", row: 2 },

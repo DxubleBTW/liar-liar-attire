@@ -52,6 +52,16 @@ describe("known fibs", () => {
     }
   });
 
+  it.each([["beside", "R3C2", "R3C3"], ["below", "R4C2", "R5C2"]])("finds two squares that ran together, one %s the other", (_where, a, b) => {
+    for (const id of ["blocks", "grid"] as const) {
+      for (const who of [0, 1, 2]) {
+        const reading = read(who, [{ kind: "joined-marks", a, b }], {}, id);
+        expect(states(reading, "changed")).toEqual([a, b]);
+        expect(finding(reading, "marks").outcome).toBe("changed");
+      }
+    }
+  });
+
   it("finds a slimmed print from the shape of the squares", () => {
     const width = finding(read(1, [{ kind: "narrow", factor: 0.82 }]), "width");
     expect(width.outcome).toBe("changed");

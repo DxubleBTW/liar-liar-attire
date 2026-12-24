@@ -2,7 +2,7 @@
 import { fromLinear, hexToRgb, linearToOklab, oklabToLinear, rgbToOklab, toLinear, toOklch, type Oklab } from "@/core/image/color";
 import type { Raster } from "@/core/image/raster";
 import { CANVAS, PALETTE, type InkColor, type Rect, type ShirtDesign } from "@/core/shirt/design";
-import { printedMarks, shapesToRaster, shirtShapes, type PrintedMark } from "@/core/shirt/shapes";
+import { printedMarks, shapesToRaster, shirtShapes, type PrintedMark, type Shape } from "@/core/shirt/shapes";
 import type { Lie } from "./changes";
 
 /** A flat garment picture. Transparent outside the garment. */
@@ -82,9 +82,21 @@ export function applyPrintLies(design: ShirtDesign, lies: readonly Lie[]): Print
   return marks;
 }
 
+/** Ink from the edge of one square to the edge of its neighbor, a little shorter than the squares are. */
+function bridge(marks: readonly PrintedMark[], idA: string, idB: string): Shape {
+  const [a, b] = [marks.find((m) => m.id === idA)!, marks.find((m) => m.id === idB)!];
+  const beside = Math.abs(a.rect.y - b.rect.y) < 1;
+  const inset = 0.07 * a.rect.h;
+  const rect: Rect = beside
+    ? { x: Math.min(a.rect.x, b.rect.x) + a.rect.w - 3, y: a.rect.y + inset, w: Math.abs(a.rect.x - b.rect.x) - a.rect.w + 6, h: a.rect.h - 2 * inset }
+    : { x: a.rect.x + inset, y: Math.min(a.rect.y, b.rect.y) + a.rect.h - 3, w: a.rect.w - 2 * inset, h: Math.abs(a.rect.y - b.rect.y) - a.rect.h + 6 };
+  return { kind: "rect", rect, fill: PALETTE[a.color ?? "ink"], role: "mark" };
+}
+
 export const dressDesign = (design: ShirtDesign, lies: readonly Lie[]): { garment: FlatGarment; printed: PrintedMark[] } => {
   const printed = applyPrintLies(design, lies);
-  return { garment: { raster: shapesToRaster(shirtShapes(design, printed), TEXTURE_SCALE), scale: TEXTURE_SCALE }, printed };
+  const joins = lies.flatMap((l) => (l.kind === "joined-marks" ? [bridge(printed, l.a, l.b)] : []));
+  return { garment: { raster: shapesToRaster([...shirtShapes(design, printed), ...joins], TEXTURE_SCALE), scale: TEXTURE_SCALE }, printed };
 };
 
 /**

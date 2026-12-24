@@ -35,8 +35,8 @@ export default function ShirtPage() {
             <h2 className="mt-4 text-2xl">{NAME[id]}</h2>
             <p className="mt-2 grow text-soft">{text}</p>
             <p className="mt-2 flex gap-5">
-              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=svg&download=1`} download aria-label={`Download the ${NAME[id]} shirt as a picture`}>Picture (SVG)</a>
-              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=json&download=1`} download aria-label={`Download the ${NAME[id]} shirt as data`}>Answers (JSON)</a>
+              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=svg&download=1`} download>Picture (SVG)<span className="sr-only"> of the {NAME[id]} shirt</span></a>
+              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=json&download=1`} download>Answers (JSON)<span className="sr-only"> for the {NAME[id]} shirt</span></a>
             </p>
           </li>
         ))}

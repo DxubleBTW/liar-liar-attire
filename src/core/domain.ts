@@ -192,7 +192,11 @@ export const AuditSchema = z.object({
   overrides: z.record(z.string(), OverrideSchema),
   /** The earlier audit this one is compared with, if any. */
   baselineId: z.string().nullable(),
-});
+}).refine(
+  // Every label on screen comes from the audit's mode, so its pictures must have come from there.
+  (audit) => audit.runs.every((run) => run.state.status !== "done" || run.state.source.mode === audit.mode),
+  { message: "Every finished try-on must come from the same kind of engine as its audit.", path: ["runs"] },
+);
 export type Audit = z.infer<typeof AuditSchema>;
 
 export const cellKey = (productId: string, personId: string): string => `${productId}~${personId}`;

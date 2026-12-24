@@ -48,6 +48,8 @@ export interface CheckResult {
   worse: number;
   needsCheck: number;
   notFinished: number;
+  /** Pairs of the earlier audit that this one never asked for. */
+  notCompared: number;
   lines: PreviewLine[];
   passed: boolean;
 }
@@ -85,11 +87,12 @@ export function checkAudit(audit: Audit, baseline: Audit | null, failOn: FailOn)
   const worse = lines.filter((l) => l.worse).length;
   const needsCheck = lines.filter((l) => l.needsCheck).length;
   const notFinished = lines.filter((l) => l.notFinished).length;
-  // A preview with no result has not been checked by anyone, so it counts against "check".
-  const failed = failOn === "worse" ? worse > 0 : needsCheck + notFinished > 0;
+  const notCompared = [...drifts.values()].filter((d) => d.drift === "gone").length;
+  // A preview with no result has not been checked by anyone, so nobody can say it is fine or no worse than before.
+  const failed = (failOn === "worse" ? worse : needsCheck) + notFinished > 0;
   return {
     audit: { id: audit.id, name: audit.name, mode: audit.mode }, baselineId: baseline?.id ?? null, failOn,
-    previews: matrix(audit).length, worse, needsCheck, notFinished, lines, passed: !failed,
+    previews: matrix(audit).length, worse, needsCheck, notFinished, notCompared, lines, passed: !failed,
   };
 }
 
@@ -108,7 +111,8 @@ function textLine(l: PreviewLine): string {
 function summaryLine(r: CheckResult): string {
   const compared = r.baselineId ? `${r.worse} got worse than ${r.baselineId}` : "no earlier audit to compare with";
   const unfinished = r.notFinished > 0 ? `, ${r.notFinished} not finished` : "";
-  return `Audit ${r.audit.id}: ${r.previews} previews, ${compared}, ${r.needsCheck} need a check by hand${unfinished}. ${r.passed ? "Passed" : "Failed"} (--fail-on ${r.failOn}).`;
+  const partial = r.notCompared > 0 ? `, ${r.notCompared} from the earlier audit not checked this time` : "";
+  return `Audit ${r.audit.id}: ${r.previews} previews, ${compared}, ${r.needsCheck} need a check by hand${unfinished}${partial}. ${r.passed ? "Passed" : "Failed"} (--fail-on ${r.failOn}).`;
 }
 
 export async function runCheck(args: readonly string[], deps: CheckDeps): Promise<number> {

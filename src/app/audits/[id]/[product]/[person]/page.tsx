@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/catalog/products";
-import { cell, shirtRun } from "@/core/audit";
+import { cell, leadRun, shirtRun } from "@/core/audit";
 import { isDone, type Audit } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { photoUrl, pictureUrl } from "@/sample/urls";
@@ -13,8 +13,8 @@ import { Drawing } from "@/ui/drawing";
 import { EvidencePicture, type View } from "@/ui/evidence-picture";
 import { focusOn } from "@/ui/focus";
 
-type Props = { params: Promise<{ id: string; product: string; person: string }> };
-const load = async ({ params }: Props) => {
+type Props = { params: Promise<{ id: string; product: string; person: string }>; searchParams: Promise<{ try?: string | string[] }> };
+const load = async ({ params }: Pick<Props, "params">) => {
   const { id, product, person } = await params;
   const audit = await loadAudit(id);
   return audit && audit.productIds.includes(product) && audit.personIds.includes(person) ? { audit, product: getProduct(product), person: personInfo(person) } : null;
@@ -36,11 +36,14 @@ export default async function EvidencePage(props: Props) {
   if (!found) notFound();
   const { audit, product, person } = found;
   const c = cell(audit, product.id, person.id);
-  const run = c.runs.find(isDone);
+  // The try behind the verdict comes first. Every other try is one click away.
+  const wanted = Number((await props.searchParams).try);
+  const lead = leadRun(audit, c);
+  const run = c.runs.filter(isDone).find((r) => r.repeat === wanted) ?? lead;
   const failed = c.runs.find((r) => r.state.status === "failed");
   const shirt = shirtRun(audit, person.id);
   const baseline = audit.baselineId ? await loadAudit(audit.baselineId) : null;
-  const old = baseline && baseline.productIds.includes(product.id) ? cell(baseline, product.id, person.id).runs.find(isDone) : null;
+  const old = baseline && baseline.productIds.includes(product.id) ? leadRun(baseline, cell(baseline, product.id, person.id)) : null;
   const { before, after } = neighbors(audit, product.id, person.id);
   const label = pictureLabel(audit.mode);
 
@@ -61,6 +64,20 @@ export default async function EvidencePage(props: Props) {
       {run && c.decision ? (
         <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <div>
+            {c.runs.length > 1 ? (
+              <nav aria-label="Tries of this pair" className="no-print mb-4">
+                <p className="text-[0.95rem] text-soft">We ran this pair {c.runs.length} times. The verdict counts every try.</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {c.runs.map((r) => (
+                    <li key={r.id}>
+                      {isDone(r) ? (
+                        <Link href={`?try=${r.repeat}`} scroll={false} aria-current={r === run ? "true" : undefined} className={`inline-flex min-h-11 items-center border-2 px-3.5 font-semibold no-underline ${r === run ? "border-ink bg-ink text-sheet" : "border-line bg-sheet hover:border-ink"}`}>Try {r.repeat}{r === lead ? ", behind the verdict" : ""}</Link>
+                      ) : <span className="inline-flex min-h-11 items-center border-2 border-line px-3.5 text-soft">Try {r.repeat} failed{r.state.status === "failed" ? `: ${r.state.failure.message}` : ""}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
             <EvidencePicture
               views={views} width={run.state.reading.imageWidth} height={run.state.reading.imageHeight} marks={[]}
               focus={shirt ? focusOn(shirt.state.reading.marks.flatMap((m) => (m.quad ? [m.quad] : [])), run.state.reading.imageWidth, run.state.reading.imageHeight) : null}
@@ -69,7 +86,7 @@ export default async function EvidencePage(props: Props) {
             <p className="mt-3 text-[0.95rem] text-soft">{sourceLine(run.state.source)}</p>
           </div>
           <div>
-            <DecisionPanel auditId={audit.id} productId={product.id} personId={person.id} decision={c.decision} saved={c.override} />
+            <DecisionPanel auditId={audit.id} productId={product.id} personId={person.id} decision={c.decision} saved={c.override} setAside={c.setAside} />
 
             <section className="mt-12" aria-labelledby="own">
               <div className="grid grid-cols-[6.5rem_1fr] items-end gap-5">

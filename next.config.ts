@@ -21,6 +21,8 @@ const config: NextConfig = {
   // The photo files are read from disk at run time, so the server bundle must carry them.
   outputFileTracingIncludes: { "/api/**": ["./assets/people/*.jpg"] },
   serverExternalPackages: ["sharp"],
+  // Only public pictures may be resized and cached. A visitor's own photo or result (/api/live) never is.
+  images: { localPatterns: ["/sample/**", "/api/images/**", "/api/people/**", "/api/shirt/**"].map((pathname) => ({ pathname, search: "" })) },
   async headers() {
     return [
       {

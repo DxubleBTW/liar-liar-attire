@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { compare, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
+import { compare, leadRun, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
 import { isDone, VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { isSampleId, photoUrl, pictureUrl } from "@/sample/urls";
@@ -28,7 +28,7 @@ export function AuditView({ audit: loaded, baseline, products }: { audit: Audit;
   const cells = matrix(audit);
   const counts = verdictCounts(cells);
   const state = progress(audit);
-  const drifts = useMemo(() => (baseline ? compare(baseline, audit).filter((d) => d.drift === "worse" || d.drift === "better") : []), [baseline, audit]);
+  const drifts = useMemo(() => (baseline ? compare(baseline, audit) : []), [baseline, audit]);
   const nameOf = (id: string): string => products.find((p) => p.id === id)?.name ?? id;
 
   return (
@@ -89,7 +89,7 @@ export function AuditView({ audit: loaded, baseline, products }: { audit: Audit;
                     {p.name}
                   </th>
                   {cells.filter((c) => c.productId === p.id).map((c) => (
-                    <ProductCell key={c.key} audit={audit} cell={c} name={p.name} faded={only !== null && c.final !== only} drift={drifts.find((d) => d.key === c.key) ?? null} />
+                    <ProductCell key={c.key} audit={audit} cell={c} name={p.name} faded={only !== null && c.final !== only} drift={drifts.find((d) => d.key === c.key && (d.drift === "worse" || d.drift === "better")) ?? null} />
                   ))}
                 </tr>
               ))}
@@ -161,16 +161,25 @@ const FilterButton = ({ active, onClick, children }: { active: boolean; onClick:
 function DriftList({ drifts, audit, baseline, nameOf }: { drifts: readonly CellDrift[]; audit: Audit; baseline: Audit; nameOf: (id: string) => string }) {
   const worse = drifts.filter((d) => d.drift === "worse");
   const better = drifts.filter((d) => d.drift === "better");
+  const count = (drift: CellDrift["drift"]): number => drifts.filter((d) => d.drift === drift).length;
+  const [same, waiting, added, gone] = [count("same"), count("waiting"), count("new"), count("gone")];
+  const compared = worse.length + better.length + same;
+  const changed = worse.length + better.length > 0;
+  // Pairs we could not compare are always named, so a small recheck never looks like a full one.
+  const rest = [
+    waiting ? `${waiting} not finished yet.` : "", added ? `${added} new, with nothing to compare.` : "", gone ? `${gone} from the last check not checked this time.` : "",
+  ].filter(Boolean).join(" ");
   const picture = (from: Audit, d: CellDrift): string | null => {
-    const run = matrix(from).find((c) => c.key === d.key)?.runs.find(isDone);
+    const c = matrix(from).find((m) => m.key === d.key);
+    const run = c ? leadRun(from, c) : null;
     return run ? pictureUrl(from.id, run.state.image) : null;
   };
   return (
     <section className="wrap mt-12" aria-labelledby="drift">
-      <h2 id="drift" className="text-3xl">{drifts.length ? "What changed since the last check" : "Nothing changed since the last check"}</h2>
+      <h2 id="drift" className="text-3xl">{changed ? "What changed since the last check" : waiting ? "Comparing with the last check" : compared ? "Nothing changed in what we compared" : "Nothing to compare yet"}</h2>
       <p className="mt-2 max-w-[68ch] text-soft">
         Compared with <Link className="underline" href={`/audits/${baseline.id}`}>{baseline.name}</Link>{isSampleId(audit.id) ? ", sample date " : ", checked "}{when(baseline.createdAt)}.{" "}
-        {drifts.length ? `${worse.length} got worse, ${better.length} got better.` : "Every preview has the same verdict as before."}
+        {compared} {compared === 1 ? "preview" : "previews"} compared: {worse.length} got worse, {better.length} got better, {same} stayed the same. {rest}
       </p>
       <ul className="mt-6 grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
         {[...worse, ...better].map((d) => {
@@ -224,11 +233,12 @@ const Thumb = ({ src, alt, hot = false }: { src: string; alt: string; hot?: bool
 );
 
 function ProductCell({ audit, cell, name, faded, drift }: { audit: Audit; cell: MatrixCell; name: string; faded: boolean; drift: CellDrift | null }) {
-  const run = cell.runs.find(isDone);
+  const run = leadRun(audit, cell);
   const failed = cell.runs.find((r) => r.state.status === "failed");
   return (
     <td className={`px-1.5 py-3 align-top transition-opacity ${faded ? "opacity-20" : ""}`}>
-      <Link href={`/audits/${audit.id}/${cell.productId}/${cell.personId}`} className="group block no-underline" aria-label={`${name} on ${personInfo(cell.personId).name}: ${cell.final ? VERDICT_LABEL[cell.final] : "not checked yet"}${drift ? `, ${drift.drift} than last time` : ""}${cell.override ? ", decided by a person" : ""}`}>
+      <Link href={`/audits/${audit.id}/${cell.productId}/${cell.personId}`} className="group block no-underline">
+        <span className="sr-only">{name} on {personInfo(cell.personId).name}: </span>
         {run ? <Thumb src={pictureUrl(audit.id, run.state.image)} alt="" hot={drift?.drift === "worse"} /> : (
           <span className="grid aspect-[4/5] place-items-center bg-sheet p-3 text-center text-sm text-soft">{failed?.state.status === "failed" ? failed.state.failure.message : "Waiting"}</span>
         )}

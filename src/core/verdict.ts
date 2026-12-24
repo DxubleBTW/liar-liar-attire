@@ -48,13 +48,15 @@ export interface Evidence {
   shirt: Reading | null;
   /** How many tries were asked for. A try that failed is missing evidence, not good news. */
   tries?: number;
+  /** The checks this product must have. One that is not in a reading counts as not done. */
+  expect?: readonly CheckId[];
 }
 
 export type Gap = { finding: Finding; spokenFor: boolean };
 
 const list = (words: readonly string[]): string => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : (words[0] ?? ""));
 
-export function decide({ product, shirt, tries: asked = product.length }: Evidence): Decision {
+export function decide({ product, shirt, tries: asked = product.length, expect = [] }: Evidence): Decision {
   const readings = product.filter((r) => r.findings.length > 0);
   if (readings.length === 0) {
     return { verdict: "check", reason: "There is no preview to judge.", nextStep: "Run this try-on again, or show the product photo.", shopperCaption: null };
@@ -74,6 +76,11 @@ export function decide({ product, shirt, tries: asked = product.length }: Eviden
   }
   if (readings.length < asked) {
     return { verdict: "check", reason: `Only ${readings.length} of ${asked} tries came back, so we cannot say if the result is stable.`, nextStep: "Run the missing try again, or show the product photo.", shopperCaption: null };
+  }
+
+  const absent = expect.filter((check) => readings.some((r) => !r.findings.some((f) => f.check === check)));
+  if (absent.length > 0) {
+    return { verdict: "check", reason: `The saved result has nothing about the ${list(absent.map((c) => WORD[c] ?? c))}, so it was not checked.`, nextStep: "Run this try-on again, or show the product photo.", shopperCaption: null };
   }
 
   // One unreadable try is a gap, even when another try of the same pair looked fine.

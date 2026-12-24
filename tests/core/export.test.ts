@@ -5,6 +5,8 @@ import { auditToJson, rowsToCsv, type ExportRow } from "@/core/export";
 const row = (overrides: Partial<ExportRow> = {}): ExportRow => ({
   product: "Blue tee",
   person: "Model A",
+  attempt: 1,
+  status: "done",
   ourVerdict: "warn",
   finalVerdict: "safe",
   overrideNote: "",
@@ -44,7 +46,7 @@ describe("rowsToCsv", () => {
   it("starts with a header row of plain-English column names", () => {
     const [header] = lines(rowsToCsv([]));
     expect(header).toBe(
-      "Product,Person,Our verdict,Final verdict,Override note,Check,Outcome,Severity,Finding," +
+      "Product,Person,Try,Try status,Our verdict,Final verdict,Override note,Check,Outcome,Severity,Finding," +
         "Measured,Expected,Unit,Confidence,Source,Captured at,Try-on time (ms)",
     );
   });
@@ -68,7 +70,7 @@ describe("rowsToCsv", () => {
 
   it("leaves plain text cells unquoted", () => {
     const [, first] = lines(rowsToCsv([row()]));
-    expect(first?.startsWith("Blue tee,Model A,warn,safe,,color,changed,minor,")).toBe(true);
+    expect(first?.startsWith("Blue tee,Model A,1,done,warn,safe,,color,changed,minor,")).toBe(true);
   });
 
   it.each(["=SUM(A1)", "+1", "-1", "@cmd", "\tx", "\rx"])(
@@ -83,10 +85,10 @@ describe("rowsToCsv", () => {
   it("writes numbers as plain numbers, negatives included, and null as an empty cell", () => {
     const [, first] = lines(rowsToCsv([row({ measured: -3.5, expected: null, confidence: 1, latencyMs: 0 })]));
     const cells = first?.split(",") ?? [];
-    expect(cells[9]).toBe("-3.5");
-    expect(cells[10]).toBe("");
-    expect(cells[12]).toBe("1");
-    expect(cells[15]).toBe("0");
+    expect(cells[11]).toBe("-3.5");
+    expect(cells[12]).toBe("");
+    expect(cells[14]).toBe("1");
+    expect(cells[17]).toBe("0");
   });
 
   it.each<[Mode, string]>([
@@ -95,7 +97,7 @@ describe("rowsToCsv", () => {
     ["live", "Live Clothsy result"],
   ])("writes the %s mode as %j", (mode, label) => {
     const [, first] = lines(rowsToCsv([row({ mode })]));
-    expect(first?.split(",")[13]).toBe(label);
+    expect(first?.split(",")[15]).toBe(label);
   });
 });
 

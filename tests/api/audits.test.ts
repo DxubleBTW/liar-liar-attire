@@ -100,7 +100,7 @@ describe("audits from create to done", () => {
     expect(csv.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv.headers.get("content-disposition")).toBe(`attachment; filename="liar-liar-attire-${created.id}.csv"`);
     const text = await csv.text();
-    expect(text.startsWith("Product,Person,Our verdict,Final verdict")).toBe(true);
+    expect(text.startsWith("Product,Person,Try,Try status,Our verdict,Final verdict")).toBe(true);
     const findings = done.runs.filter(isDone).filter((r) => r.garment.kind === "product").flatMap((r) => r.state.reading.findings);
     expect(text.trimEnd().split("\r\n")).toHaveLength(1 + findings.length);
 
@@ -295,7 +295,7 @@ describe("the gate", () => {
       check: "color", outcome, severity, headline: "The color is off.", because: "Measured on the chest.", measured: 2, expected: 0, tolerance: 3,
       unit: "delta-e", confidence: 0.9, marks: [], regions: [],
     });
-    const reading = (f: Finding): Reading => ({ kind: "product", thresholdsVersion: "test", imageWidth: 96, imageHeight: 144, findings: [f], marks: [], measuredInMs: 1 });
+    const reading = (f: Finding): Reading => ({ kind: "product", thresholdsVersion: "test", imageWidth: 96, imageHeight: 144, findings: [f, ...(["length", "silhouette", "print", "logo"] as const).map((check) => ({ ...finding("ok", "none"), check }))], marks: [], measuredInMs: 1 });
     /** An audit whose only product run is done with the given finding. Written straight to the store. */
     const auditWith = async (f: Finding): Promise<Audit> => {
       const created = await create(app, { ...NEW_AUDIT, control: false });

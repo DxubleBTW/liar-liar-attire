@@ -1,5 +1,6 @@
 /** Reads an audit: the product-by-person matrix, its speed, and what changed since the last one. Pure functions only. */
-import { cellKey, isDone, type Audit, type CheckId, type Decision, type DoneRun, type Finding, type Override, type Reading, type Run, type Verdict } from "./domain";
+import { getProduct, PRODUCTS } from "@/catalog/products";
+import { cellKey, isDone, PRODUCT_CHECKS, type Audit, type CheckId, type Decision, type DoneRun, type Finding, type Override, type Reading, type Run, type Verdict } from "./domain";
 import type { ExportRow } from "./export";
 import { median } from "./image/raster";
 import { decide, isWorse } from "./verdict";
@@ -12,6 +13,8 @@ export interface MatrixCell {
   /** Our decision. Null while the try-on is still queued or running. */
   decision: Decision | null;
   override: Override | null;
+  /** An approval that no longer counts, because the pictures it was about are not finished or were made again. */
+  setAside: Override | null;
   /** What counts: the human's call if there is one, otherwise ours. */
   final: Verdict | null;
 }
@@ -22,6 +25,12 @@ export function shirtRun(audit: Audit, personId: string): DoneRun | null {
   return audit.runs.filter(isDone).find((r) => r.personId === personId && r.garment.kind === "test-shirt") ?? null;
 }
 
+/** What must be known about a product before it can be safe. Only garments with an emblem need the emblem check. */
+function checksFor(productId: string): readonly CheckId[] {
+  const hasEmblem = PRODUCTS.some((p) => p.id === productId) && getProduct(productId).logo !== null;
+  return PRODUCT_CHECKS.filter((check) => check !== "logo" || hasEmblem);
+}
+
 export function matrix(audit: Audit): MatrixCell[] {
   return audit.productIds.flatMap((productId) => audit.personIds.map((personId) => cell(audit, productId, personId)));
 }
@@ -30,9 +39,19 @@ export function cell(audit: Audit, productId: string, personId: string): MatrixC
   const key = cellKey(productId, personId);
   const runs = audit.runs.filter((r) => r.garment.kind === "product" && r.garment.id === productId && r.personId === personId);
   const waiting = runs.length === 0 || runs.some((r) => r.state.status === "queued" || r.state.status === "running");
-  const decision = waiting ? null : decide({ product: readingsOf(runs), shirt: shirtRun(audit, personId)?.state.reading ?? null, tries: runs.length });
-  const override = audit.overrides[key] ?? null;
-  return { key, productId, personId, runs, decision, override, final: override?.verdict ?? decision?.verdict ?? null };
+  const decision = waiting ? null : decide({ product: readingsOf(runs), shirt: shirtRun(audit, personId)?.state.reading ?? null, tries: runs.length, expect: checksFor(productId) });
+  // A person may always hold a preview back. Approving one only counts for the finished pictures they looked at.
+  const saved = audit.overrides[key] ?? null;
+  const outdated = saved !== null && saved.verdict !== "check" && (waiting || runs.some((r) => "finishedAt" in r.state && Date.parse(r.state.finishedAt) > Date.parse(saved.at)));
+  const override = outdated ? null : saved;
+  return { key, productId, personId, runs, decision, override, setAside: outdated ? saved : null, final: override?.verdict ?? decision?.verdict ?? null };
+}
+
+/** The finished try that best explains the verdict: the one that looks worst on its own. */
+export function leadRun(audit: Audit, c: Pick<MatrixCell, "runs" | "personId" | "productId">): DoneRun | null {
+  const shirt = shirtRun(audit, c.personId)?.state.reading ?? null;
+  const verdictOf = (run: DoneRun): Verdict => decide({ product: [run.state.reading], shirt, expect: checksFor(c.productId) }).verdict;
+  return c.runs.filter(isDone).reduce<DoneRun | null>((lead, run) => (lead === null || isWorse(verdictOf(run), verdictOf(lead)) ? run : lead), null);
 }
 
 export interface Progress { total: number; done: number; failed: number; waiting: number }
@@ -71,7 +90,8 @@ export function tally(audit: Audit, kind: "test-shirt" | "product"): FibCount[] 
 }
 
 // ------------------------------------------------------------------ recheck
-export type Drift = "worse" | "better" | "same" | "new" | "gone";
+/** "waiting" is a pair whose new try-on has not finished. "gone" is a pair this check never asked for. */
+export type Drift = "worse" | "better" | "same" | "new" | "waiting" | "gone";
 export interface CellDrift {
   key: string;
   productId: string;
@@ -91,9 +111,9 @@ export function compare(baseline: Audit, current: Audit): CellDrift[] {
     const was = old.get(c.key);
     old.delete(c.key);
     const [before, after] = [was?.decision?.verdict ?? null, c.decision?.verdict ?? null];
-    const drift: Drift = before === null || after === null ? (before === after ? "same" : before === null ? "new" : "gone") : before === after ? "same" : isWorse(after, before) ? "worse" : "better";
-    const earlier = was ? readingsOf(was.runs)[0]?.findings ?? [] : [];
-    const changes = (readingsOf(c.runs)[0]?.findings ?? []).flatMap((f) => {
+    const drift: Drift = after === null ? "waiting" : before === null ? "new" : before === after ? "same" : isWorse(after, before) ? "worse" : "better";
+    const earlier = was ? (leadRun(baseline, was)?.state.reading.findings ?? []) : [];
+    const changes = (leadRun(current, c)?.state.reading.findings ?? []).flatMap((f) => {
       const prev = earlier.find((e) => e.check === f.check) ?? null;
       return prev && prev.outcome !== f.outcome ? [{ check: f.check, before: prev, after: f }] : [];
     });
@@ -104,27 +124,28 @@ export function compare(baseline: Audit, current: Audit): CellDrift[] {
 }
 
 // ------------------------------------------------------------------ export
+/** One row per finding, and one row for each try that has no finding because it failed or is not finished. */
 export function exportRows(audit: Audit, names: { product(id: string): string; person(id: string): string }): ExportRow[] {
   return matrix(audit).flatMap((c) =>
-    c.runs.filter(isDone).flatMap((run) =>
-      run.state.reading.findings.map((f): ExportRow => ({
-        product: names.product(c.productId),
-        person: names.person(c.personId),
-        ourVerdict: c.decision?.verdict ?? "check",
-        finalVerdict: c.final ?? "check",
-        overrideNote: c.override?.note ?? "",
-        check: f.check,
-        outcome: f.outcome,
-        severity: f.severity,
-        headline: f.headline,
-        measured: f.measured,
-        expected: f.expected,
-        unit: f.unit,
-        confidence: f.confidence,
-        mode: run.state.source.mode,
-        capturedAt: run.state.finishedAt,
-        latencyMs: run.state.latencyMs,
-      })),
-    ),
+    c.runs.flatMap((run): ExportRow[] => {
+      const about = {
+        product: names.product(c.productId), person: names.person(c.personId), attempt: run.repeat,
+        ourVerdict: c.decision?.verdict ?? null, finalVerdict: c.final, overrideNote: c.override?.note ?? "", mode: audit.mode,
+      };
+      if (!isDone(run)) {
+        const failed = run.state.status === "failed";
+        return [{
+          ...about, status: failed ? "failed" : "waiting", check: null, outcome: null, severity: "", headline: run.state.status === "failed" ? run.state.failure.message : "Not finished yet.",
+          measured: null, expected: null, unit: "", confidence: null, capturedAt: null, latencyMs: null,
+        }];
+      }
+      const { reading, source, finishedAt, latencyMs } = run.state;
+      // A reused or replayed picture keeps the time it was really made, so old evidence never looks new.
+      const capturedAt = source.mode === "simulated" ? finishedAt : source.capturedAt;
+      return reading.findings.map((f) => ({
+        ...about, status: "done", check: f.check, outcome: f.outcome, severity: f.severity, headline: f.headline,
+        measured: f.measured, expected: f.expected, unit: f.unit, confidence: f.confidence, capturedAt, latencyMs,
+      }));
+    }),
   );
 }

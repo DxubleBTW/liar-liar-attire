@@ -28,14 +28,14 @@ describe("matrix", () => {
     expect(c.final).toBe("check");
   });
 
-  it("lets an override win in final while our decision stays", () => {
+  it("lets a hold win in final while our decision stays, and ignores approval of a pair without a picture", () => {
     const a = audit({
       productIds: [A, B], personIds: ["m1"], runs: [done("m1", PRODUCT(A), product())],
       overrides: { [cellKey(A, "m1")]: override("check"), [cellKey(B, "m1")]: override("safe") },
     });
     const [first, second] = matrix(a);
     expect([first!.decision?.verdict, first!.final, first!.override?.verdict]).toEqual(["safe", "check", "check"]);
-    expect([second!.decision, second!.final]).toEqual([null, "safe"]);
+    expect([second!.decision, second!.final]).toEqual([null, null]);
   });
 
   it("uses the finished test shirt of the same person and nobody else's", () => {
@@ -189,22 +189,24 @@ describe("exportRows through rowsToCsv", () => {
   });
   const names = { product: (id: string) => `Tee "${id}", navy`, person: (id: string) => `=${id}` };
 
-  it("writes one row per finding of finished product runs", () => {
+  it("writes one row per finding, and one for each try without a picture", () => {
     expect(exportRows(a, names)).toEqual([
       {
-        product: 'Tee "tee-a", navy', person: "=m1", ourVerdict: "check", finalVerdict: "check", overrideNote: note, check: "color", outcome: "changed", severity: "minor",
+        product: 'Tee "tee-a", navy', person: "=m1", attempt: 1, status: "done", ourVerdict: "check", finalVerdict: "check", overrideNote: note, check: "color", outcome: "changed", severity: "minor",
         headline, measured: 6.5, expected: 0, unit: "delta-e", confidence: 0.8, mode: "simulated", capturedAt: T1, latencyMs: 1000,
       },
       expect.objectContaining({ check: "length", outcome: "ok", overrideNote: note }),
+      expect.objectContaining({ attempt: 2, status: "failed", check: null, headline: "It broke." }),
+      expect.objectContaining({ product: 'Tee "tee-b", navy', status: "waiting", ourVerdict: null, finalVerdict: null }),
     ]);
   });
 
   it("survives commas, quotes, line breaks and text that starts with =", () => {
     const parsed = parseCsv(rowsToCsv(exportRows(a, names)));
-    expect(parsed).toHaveLength(3);
-    expect(parsed.map((r) => r.length)).toEqual([16, 16, 16]);
+    expect(parsed).toHaveLength(5);
+    expect(new Set(parsed.map((r) => r.length))).toEqual(new Set([18]));
     expect(parsed[1]).toEqual([
-      'Tee "tee-a", navy', "'=m1", "check", "check", `'${note}`, "color", "changed", "minor", headline, "6.5", "0", "delta-e", "0.8", "Simulated", T1, "1000",
+      'Tee "tee-a", navy', "'=m1", "1", "done", "check", "check", `'${note}`, "color", "changed", "minor", headline, "6.5", "0", "delta-e", "0.8", "Simulated", T1, "1000",
     ]);
   });
 });

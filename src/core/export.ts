@@ -6,20 +6,25 @@ import type { Audit, CheckId, Mode, Outcome, Verdict } from "@/core/domain";
 export interface ExportRow {
   product: string;
   person: string;
-  ourVerdict: Verdict;
-  finalVerdict: Verdict;
+  /** 1 for the first try of this pair, 2 for the next. */
+  attempt: number;
+  status: "done" | "failed" | "waiting";
+  /** Null while the pair is not finished. */
+  ourVerdict: Verdict | null;
+  finalVerdict: Verdict | null;
   overrideNote: string;
-  check: CheckId;
-  outcome: Outcome;
+  /** Null, like every measured value below, for a try without a picture. */
+  check: CheckId | null;
+  outcome: Outcome | null;
   severity: string;
   headline: string;
   measured: number | null;
   expected: number | null;
   unit: string;
-  confidence: number;
+  confidence: number | null;
   mode: Mode;
-  capturedAt: string;
-  latencyMs: number;
+  capturedAt: string | null;
+  latencyMs: number | null;
 }
 
 /** Written out in full so nobody can mistake a simulated row for a real Clothsy result. */
@@ -40,6 +45,8 @@ type Cell = string | number | null;
 const COLUMNS: ReadonlyArray<{ header: string; value: (row: ExportRow) => Cell }> = [
   { header: "Product", value: (r) => r.product },
   { header: "Person", value: (r) => r.person },
+  { header: "Try", value: (r) => r.attempt },
+  { header: "Try status", value: (r) => r.status },
   { header: "Our verdict", value: (r) => r.ourVerdict },
   { header: "Final verdict", value: (r) => r.finalVerdict },
   { header: "Override note", value: (r) => r.overrideNote },

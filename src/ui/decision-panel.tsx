@@ -14,7 +14,7 @@ const SHOPPER: Record<Verdict, string> = {
   check: "Shoppers see your normal product photo.",
 };
 
-export function DecisionPanel({ auditId, productId, personId, decision, saved }: { auditId: string; productId: string; personId: string; decision: Decision; saved: Override | null }) {
+export function DecisionPanel({ auditId, productId, personId, decision, saved, setAside }: { auditId: string; productId: string; personId: string; decision: Decision; saved: Override | null; setAside: Override | null }) {
   const sample = isSampleId(auditId);
   const key = cellKey(productId, personId);
   const local = useSampleOverrides(auditId, sample);
@@ -56,6 +56,7 @@ export function DecisionPanel({ auditId, productId, personId, decision, saved }:
           <button type="button" disabled={busy} className="mt-2 min-h-11 font-semibold underline" onClick={() => send(null)}>Go back to our verdict</button>
         </div>
       ) : null}
+      {!override && setAside ? <p className="mt-4 border-l-4 border-tape pl-4">Someone approved this earlier (&ldquo;{setAside.note}&rdquo;, {when(setAside.at)}), but the picture is newer than that. Please look again.</p> : null}
       <p className="mt-5 text-xl font-semibold leading-snug">{decision.reason}</p>
       <dl className="mt-5 grid gap-4">
         <div><dt className="text-[0.95rem] text-soft">What to do</dt><dd>{decision.nextStep}</dd></div>

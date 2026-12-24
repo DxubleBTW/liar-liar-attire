@@ -89,7 +89,8 @@ export function decide({ product, shirt, tries: asked = product.length }: Eviden
 
   const minor = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed")).sort(bySize);
   if (minor[0]) {
-    const flips = tries.some((t) => t.found.some((f) => f.outcome === "changed") && t.found.some((f) => f.outcome === "ok"));
+    // Only the check we talk about counts here. Another check that flipped is no news about this one.
+    const flips = tries.some((t) => t.check === minor[0]!.check && t.found.some((f) => f.outcome === "ok"));
     return {
       verdict: "warn", reason: flips ? `${minor[0].headline} Another try of the same pair did not show this, so the result is not stable.` : minor[0].headline,
       nextStep: "Show the preview with the caption, or swap in the product photo.", shopperCaption: CAPTION[minor[0].check] ?? "AI preview. Details may differ from the real garment.",

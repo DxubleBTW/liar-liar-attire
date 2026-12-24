@@ -105,7 +105,7 @@ function judgeMarks(marks: readonly MarkResult[], coverage: number): Finding {
     : missing.length ? `${count(missing.length, "square")} vanished.` : `${count(repainted.length, "square")} changed into something else.`;
   return {
     check: "marks", outcome: "changed", severity: bad.length >= Math.max(3, marks.length * 0.1) ? "major" : "minor", headline,
-    because: [missing.length ? `Missing: ${numbers(missing)}.` : "", repainted.length ? `Changed: ${numbers(repainted)}.` : "", bad[0]!.note].filter(Boolean).join(" ") + unseenNote(marks),
+    because: [missing.length ? `Missing: ${numbers(missing)}.` : "", repainted.length ? `Changed: ${numbers(repainted)}.` : "", missing.length > 1 ? "Their places are in plain view, and only bare fabric is there." : bad[0]!.note].filter(Boolean).join(" ") + unseenNote(marks),
     ...base, confidence: clamp(0.6 + 0.1 * bad.length, 0, 0.97), marks: bad.map((m) => m.id), regions: quads(bad),
   };
 }
@@ -130,7 +130,7 @@ function judgeOrder(marks: readonly MarkResult[], events: readonly LineEvent[], 
   return {
     check: "order", outcome: "changed", severity: moved.length > 2 || events.length > 0 ? "major" : "minor",
     headline: mirrored ? "The print is mirrored." : moved.length ? `${count(moved.length, "square")} moved to another place.` : story,
-    because: mirrored ? "The color pattern reads right to left. The real shirt reads left to right." : moved.length ? `Moved: ${numbers(moved)}. ${story || moved[0]!.note}` : "The color pattern skips or repeats a line that the real shirt has once.",
+    because: mirrored ? "The color pattern reads right to left. The real shirt reads left to right." : moved.length ? moved.length === 2 && !story && moved[0]!.note.includes(`square ${moved[1]!.number}`) ? `Squares ${numbers(moved)} traded places.` : `Moved: ${numbers(moved)}. ${story || moved[0]!.note}` : "The color pattern skips or repeats a line that the real shirt has once.",
     ...base, confidence: clamp(0.65 + 0.06 * (moved.length + events.length * 3), 0, 0.97), marks: moved.map((m) => m.id), regions: quads(moved),
   };
 }

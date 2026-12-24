@@ -192,7 +192,7 @@ describe("exportRows through rowsToCsv", () => {
   it("writes one row per finding of finished product runs", () => {
     expect(exportRows(a, names)).toEqual([
       {
-        product: 'Tee "tee-a", navy', person: "=m1", ourVerdict: "warn", finalVerdict: "check", overrideNote: note, check: "color", outcome: "changed", severity: "minor",
+        product: 'Tee "tee-a", navy', person: "=m1", ourVerdict: "check", finalVerdict: "check", overrideNote: note, check: "color", outcome: "changed", severity: "minor",
         headline, measured: 6.5, expected: 0, unit: "delta-e", confidence: 0.8, mode: "simulated", capturedAt: T1, latencyMs: 1000,
       },
       expect.objectContaining({ check: "length", outcome: "ok", overrideNote: note }),
@@ -204,7 +204,7 @@ describe("exportRows through rowsToCsv", () => {
     expect(parsed).toHaveLength(3);
     expect(parsed.map((r) => r.length)).toEqual([16, 16, 16]);
     expect(parsed[1]).toEqual([
-      'Tee "tee-a", navy', "'=m1", "warn", "check", `'${note}`, "color", "changed", "minor", headline, "6.5", "0", "delta-e", "0.8", "Simulated", T1, "1000",
+      'Tee "tee-a", navy', "'=m1", "check", "check", `'${note}`, "color", "changed", "minor", headline, "6.5", "0", "delta-e", "0.8", "Simulated", T1, "1000",
     ]);
   });
 });

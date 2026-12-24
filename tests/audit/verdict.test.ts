@@ -105,8 +105,7 @@ describe("repeats", () => {
     expect(decide({ product: [product({ color: "minor" }), product({ color: "minor" })], shirt: null }).reason).toBe("The color changed a little.");
   });
 
-  // BUG src/core/verdict.ts:74: "not stable" is decided over all checks but attached to the leading change, which was stable.
-  it.fails("blame instability only on the check that flipped", () => {
+  it("blames instability only on the check that flipped", () => {
     const color = finding("color", "minor", { measured: 8, tolerance: 4, headline: "The color changed a little." });
     const d = decide({ product: [reading([color, finding("length", "minor")]), reading([color, finding("length", "ok")])], shirt: null });
     expect(d.reason).not.toBe(`The color changed a little. ${UNSTABLE}`);
@@ -135,7 +134,8 @@ describe("every combination of the five product checks", () => {
     let warned = 0;
     for (const states of all) {
       for (const s of [null, shirt()]) {
-        const expected = states.includes("major") ? "check" : states.includes("unchecked") && !s ? "check" : states.some((x) => x !== "ok") ? "warn" : "safe";
+        const nothingSeen = states.every((x) => x === "unchecked");
+        const expected = states.includes("major") || nothingSeen ? "check" : states.includes("unchecked") && !s ? "check" : states.some((x) => x !== "ok") ? "warn" : "safe";
         const d = one(build(states), s);
         expect([states, d.verdict]).toEqual([states, expected]);
         expect([states, d.shopperCaption === null]).toEqual([states, d.verdict !== "warn"]);
@@ -145,7 +145,24 @@ describe("every combination of the five product checks", () => {
         }
       }
     }
-    // 2^5 - 1 with minor/ok and no shirt, plus every mix of ok, minor and unchecked but all-ok with the shirt.
-    expect(warned).toBe(31 + 242);
+    // 2^5 - 1 with minor/ok and no shirt, plus every mix of ok, minor and unchecked but all-ok and all-unchecked with the shirt.
+    expect(warned).toBe(31 + 241);
+  });
+});
+
+describe("missing evidence across repeats", () => {
+  const good = (): Reading => reading(PRODUCT_CHECKS.map((c) => finding(c, "ok")));
+  it("does not let one good try hide an unreadable one", () => {
+    const blind = reading(PRODUCT_CHECKS.map((c) => finding(c, "unchecked")));
+    expect(decide({ product: [good(), blind], shirt: null }).verdict).toBe("check");
+  });
+  it("does not call a pair safe when a repeat never came back", () => {
+    const d = decide({ product: [good()], shirt: null, tries: 2 });
+    expect(d.verdict).toBe("check");
+    expect(d.reason).toContain("Only 1 of 2 tries came back");
+  });
+  it("asks for a person when nothing on the preview could be checked, even with a perfect test shirt", () => {
+    const blind = reading(PRODUCT_CHECKS.map((c) => finding(c, "unchecked")));
+    expect(decide({ product: [blind], shirt: shirt() }).verdict).toBe("check");
   });
 });

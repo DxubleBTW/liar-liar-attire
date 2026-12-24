@@ -1,0 +1,230 @@
+{
+ "name": "products-now",
+ "stage": "now",
+ "commit": "a3e89e2",
+ "ranOn": "2026-12-24",
+ "note": "Run once, on scenes nobody had drawn before.",
+ "summary": {
+  "kind": "products",
+  "seed": 7002,
+  "verdicts": {
+   "fibs": {
+    "safe": 2,
+    "warn": 29,
+    "check": 167
+   },
+   "honest": {
+    "safe": 31,
+    "warn": 4,
+    "check": 5
+   }
+  },
+  "thresholds": "2026-12-24.5",
+  "pictures": 240,
+  "scenes": 40,
+  "fibs": {
+   "caught": {
+    "rate": 0.9747474747474747,
+    "low": 0.9543147208121827,
+    "high": 0.9949238578680203,
+    "hits": 193,
+    "of": 198
+   },
+   "byHand": {
+    "rate": 0.015151515151515152,
+    "low": 0,
+    "high": 0.035175879396984924,
+    "hits": 3,
+    "of": 198
+   },
+   "wronglyPassed": {
+    "rate": 0.010101010101010102,
+    "low": 0,
+    "high": 0.025252525252525252,
+    "hits": 2,
+    "of": 198
+   }
+  },
+  "honest": {
+   "falseAlarm": {
+    "rate": 0.075,
+    "low": 0,
+    "high": 0.175,
+    "hits": 3,
+    "of": 40
+   },
+   "byHand": {
+    "rate": 0.15,
+    "low": 0.05,
+    "high": 0.275,
+    "hits": 6,
+    "of": 40
+   },
+   "passed": {
+    "rate": 0.775,
+    "low": 0.65,
+    "high": 0.9,
+    "hits": 31,
+    "of": 40
+   }
+  },
+  "checks": [
+   {
+    "check": "color",
+    "caught": {
+     "rate": 0.85,
+     "low": 0.725,
+     "high": 0.95,
+     "hits": 34,
+     "of": 40
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.075,
+     "hits": 0,
+     "of": 40
+    },
+    "falseAlarm": {
+     "rate": 0.015,
+     "low": 0,
+     "high": 0.04,
+     "hits": 3,
+     "of": 200
+    },
+    "couldNotCheck": {
+     "rate": 0.225,
+     "low": 0.15,
+     "high": 0.3,
+     "hits": 54,
+     "of": 240
+    }
+   },
+   {
+    "check": "length",
+    "caught": {
+     "rate": 0.9318181818181818,
+     "low": 0.8409090909090909,
+     "high": 1,
+     "hits": 41,
+     "of": 44
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.07894736842105263,
+     "hits": 0,
+     "of": 44
+    },
+    "falseAlarm": {
+     "rate": 0.005154639175257732,
+     "low": 0,
+     "high": 0.015544041450777202,
+     "hits": 1,
+     "of": 194
+    },
+    "couldNotCheck": {
+     "rate": 0.08823529411764706,
+     "low": 0.02092050209205021,
+     "high": 0.175,
+     "hits": 21,
+     "of": 238
+    }
+   },
+   {
+    "check": "silhouette",
+    "caught": {
+     "rate": 0.9130434782608695,
+     "low": 0.8222222222222222,
+     "high": 0.98,
+     "hits": 42,
+     "of": 46
+    },
+    "missed": {
+     "rate": 0.043478260869565216,
+     "low": 0,
+     "high": 0.1111111111111111,
+     "hits": 2,
+     "of": 46
+    },
+    "falseAlarm": {
+     "rate": 0.02577319587628866,
+     "low": 0,
+     "high": 0.061855670103092786,
+     "hits": 5,
+     "of": 194
+    },
+    "couldNotCheck": {
+     "rate": 0.058333333333333334,
+     "low": 0.008333333333333333,
+     "high": 0.12916666666666668,
+     "hits": 14,
+     "of": 240
+    }
+   },
+   {
+    "check": "print",
+    "caught": {
+     "rate": 1,
+     "low": 0.8888888888888888,
+     "high": 1,
+     "hits": 54,
+     "of": 54
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.1111111111111111,
+     "hits": 0,
+     "of": 54
+    },
+    "falseAlarm": {
+     "rate": 0.16129032258064516,
+     "low": 0.10714285714285714,
+     "high": 0.21910112359550563,
+     "hits": 30,
+     "of": 186
+    },
+    "couldNotCheck": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.075,
+     "hits": 0,
+     "of": 240
+    }
+   },
+   {
+    "check": "logo",
+    "caught": {
+     "rate": 1,
+     "low": 0.5714285714285714,
+     "high": 1,
+     "hits": 14,
+     "of": 14
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.42857142857142855,
+     "hits": 0,
+     "of": 14
+    },
+    "falseAlarm": {
+     "rate": 0.32142857142857145,
+     "low": 0.07142857142857142,
+     "high": 0.6071428571428571,
+     "hits": 9,
+     "of": 28
+    },
+    "couldNotCheck": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.42857142857142855,
+     "hits": 0,
+     "of": 42
+    }
+   }
+  ],
+  "medianMs": 347.73159999999916
+ }
+}

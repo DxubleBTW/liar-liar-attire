@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0284c7"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">LL</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <path d="M2 2h28v17.5l-2.6 1.7-1.2 3.2-3.3.6-1.5 3.2-3.4-.2L16 30H2Z" fill="#16131c"/>
+  <path d="M30 21.5l-2 1.2-1.3 3-3.2.8-1.4 3-3.1.1" fill="none" stroke="#f4430e" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M8 8h3.4v12H16v3.2H8Z" fill="#f5f2ea"/>
 </svg>

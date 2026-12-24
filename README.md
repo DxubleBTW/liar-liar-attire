@@ -2,4 +2,160 @@
 
 # Liar Liar Attire
 
-Created in [T3 Code](https://t3.codes).
+**Catch AI try-on fibs before your customers do.**
+
+Liar Liar Attire shows online clothing shops where AI try-on changes a garment, so they know which previews to show, label or hold back.
+
+![The home page. A tape measure passes over a test shirt with numbered squares and finds squares 10 and 14 gone and square 21 moved.](docs/images/home.jpg)
+
+Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
+
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. No Clothsy try-on has been bought yet, because we do not have a key. Every try-on picture and every number in this repo comes from our own simulators and says so. None of it measures Clothsy.
+
+## The problem
+
+A try-on preview can look real and still be wrong. A stripe goes missing, a hem moves up, a logo melts. The shopper orders the garment in the picture and gets the one in the box. Today someone at the shop has to spot that by eye, for every product, on every kind of body, again after every engine update.
+
+## How it works
+
+1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares, ruler marks and color patches. We printed it, so we know where everything belongs.
+2. **Put it on different people.** The try-on engine dresses each person in the test shirt. We read which squares stayed, moved, changed or disappeared.
+3. **Check the real products.** On the same person, the test shirt becomes the ruler and the color card for your products. We compare each preview with your own product drawing.
+4. **Decide.** Each product on each person gets one of three verdicts, a plain reason and a next step.
+5. **Check again.** Run the same check after an engine update, a new product or a new photo. The app shows what got better and what got worse.
+
+| Verdict | What it means | What the shopper sees |
+|---|---|---|
+| Safe to show | Every check on the product matched | The preview |
+| Show with a warning | Something small changed, or one check could not be done but the test shirt kept that detail on this person | The preview with a caption |
+| Check by hand | Something big changed, a try is missing, or a check could not be done | Your normal product photo, until a person decides |
+
+"Could not check" never counts as a pass.
+
+## Run it
+
+You need Node.js 22.9 or newer. You do not need a key.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000 and select **Open the sample check**.
+
+A one-minute tour:
+
+1. Drag the tape across the shirt on the home page. Three squares are wrong.
+2. Open the sample check. It holds 30 previews, 18 safe, 3 with a warning and 9 held back, compared with an earlier check.
+3. Open the Orchard Check Top on Mannequin 4. The page shows both pictures, the changed areas, the reason and what to do next.
+4. Open the sample shop and look at the same top. The shop shows the product photo instead of the redrawn preview.
+
+To watch a check run from start to finish, open **Run your own check**. It uses a pretend engine and costs nothing.
+
+## How often the checker is wrong
+
+A second AI coding agent wrote two picture generators, A and B, without seeing how the checker works. We ran the checker on each one blind and kept the first results, good or bad. Then we fixed what they showed and ran once more on scenes nobody had drawn before.
+
+| Simulated pictures | Fibs caught | Fibs missed | Honest pictures called a fib |
+|---|---|---|---|
+| Test shirt, first run, generator A | 125 of 160 (78%) | 11 of 160 (7%) | 16 of 40 (40%) |
+| Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
+| Test shirt, today, generator B | 167 of 191 (87%) | 15 of 191 (8%) | 0 of 40 (0%) |
+| Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
+| Products, today, generator B | 193 of 198 (97%) | 2 of 198 (1%) | 3 of 40 (8%) |
+
+The rest went to a person. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+
+Repeat the last run with these commands:
+
+```bash
+npx tsx eval/blind.ts shirts 7002 40
+npx tsx eval/blind.ts products 7002 40
+```
+
+## What it cannot see
+
+- It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
+- It does not check sleeves, necklines or collars.
+- It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
+- It cannot check a length on a photo that ends above the hem.
+- Results on fictional people may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.
+
+## Use it with Clothsy
+
+Pictures come from one of three modes. Each picture keeps its mode, and the app shows it.
+
+| Mode | Where the picture comes from |
+|---|---|
+| Simulated | Our own drawing code, with fibs we planted. Never evidence about a real engine |
+| Replay | A real Clothsy result, saved unchanged, shown with its date and time |
+| Live | A new Clothsy try-on. It costs one credit |
+
+Live calls stay off until you turn them on. Copy `.env.example` to `.env` and set these three values:
+
+```bash
+CLOTHSY_API_KEY=your key
+LIVE_TRYON_ENABLED=yes
+LIVE_CREDIT_BUDGET=100
+```
+
+Then see the plan for the first test. This command shows the photos, the garments and the cost. It sends nothing.
+
+```bash
+npm run first-live-test
+```
+
+To buy the six try-ons, add two flags. The command shows the plan again and waits for you to type `yes`.
+
+```bash
+npm run first-live-test -- --organizers-approved=yes --go
+```
+
+| Command | What it does | Cost |
+|---|---|---|
+| `npm run first-live-test` | Three test-shirt designs on two fictional people | 6 credits, after you type `yes` |
+| `npm run live-check` | A full check of your products on your people | One credit per picture, after you type `yes` |
+| `npm run save-replay` | Saves paid results so the app can replay them without a key | Free |
+| `npm run check:audit` | Fails a CI job when a saved check got worse | Free |
+
+A credit ledger stands in front of every paid call. It refuses anything over your budget, reuses a result you already paid for, and picks up an interrupted try-on instead of buying it again. [How credits are protected](docs/credits.md) has the details.
+
+## Put the gate in your shop
+
+`TryOnGate` asks the app about one product on one person before it shows a preview. If the answer is missing, slow or "check by hand", it shows your normal photo.
+
+```tsx
+<TryOnGate audit="sample-update" product="orchard-check-top" person="m4" describe="Orchard Check Top">
+	<ProductPhoto />
+</TryOnGate>
+```
+
+The same answer is available as JSON from `GET /api/gate`. The [API reference](docs/api.md) lists every route.
+
+## Photos and privacy
+
+- The sample uses five drawn mannequins.
+- The five portraits in `assets/people` show adults who do not exist. `assets/people/sources.json` records the tool, date, prompt and terms for each one. To replace a portrait, change the file and its entry.
+- The **Try one photo** page accepts a photo only after the visitor confirms that they are an adult and agrees. It removes location data, explains what happens to the photo and offers a delete button.
+
+## Work on the code
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm run test:e2e
+```
+
+`npm run test:e2e` needs a browser. Install it once with `npx playwright install chromium`.
+
+- [How the app is built](docs/architecture.md)
+- [API reference](docs/api.md)
+- [How credits are protected](docs/credits.md)
+- [Decisions](docs/decisions)
+- [What must change before a Vercel deployment](docs/deploy-vercel.md)
+
+## License
+
+MIT for the code. See [LICENSE](LICENSE). The five portraits follow the terms linked in `assets/people/sources.json`.

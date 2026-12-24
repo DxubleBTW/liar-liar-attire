@@ -116,7 +116,7 @@ export function editShirt(design: ShirtDesign, effect: Effect, random: Random): 
     const changed: Rect[] = [];
     if (effect === "joined squares") {
       const start = row * cols + Math.floor(random() * (cols - 1));
-      const a = marks[start]!, b = marks[start + 1]!;
+      const a = marks[start]!;
       paint(flat, { x: a.rect.x + a.rect.w - 6, y: a.rect.y + 7, w: design.pitchX - a.rect.w + 12, h: a.rect.h - 14 }, hexToRgb(PALETTE[a.color]));
       changed.push({ x: a.rect.x + a.rect.w - 6, y: a.rect.y, w: design.pitchX - a.rect.w + 12, h: a.rect.h });
     } else for (let i = 0; i < count; i++) {

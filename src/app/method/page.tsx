@@ -21,7 +21,7 @@ const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: strin
   { check: "width", looks: "Is the print as wide as it is long?", limit: `${T.widthPercent}% too narrow, ${T.widthPercentStretched}% too wide`, why: "A broad body stretches an honest shirt. A tighter limit would call bigger customers a fib." },
   { check: "print", looks: "Do the squares sit on one smooth surface?", limit: `${pct(T.printStray)} of the gap between squares`, why: "Folds move squares a little. A redrawn print moves them more." },
   { check: "color", looks: "Are the dyes right once we remove the light?", limit: `Color distance ${T.colorDistance}`, why: "The white fabric beside each square tells us the light." },
-  { check: "numbers", looks: "Can we still read the small numbers?", limit: `More than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses. This one never holds a preview back alone." },
+  { check: "numbers", looks: "Can we still read the small numbers?", limit: `More than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses, so a few may go." },
 ];
 const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "color", looks: "The fabric against your product drawing, with this person's light removed", limit: `Color distance ${P.color}` },
@@ -39,7 +39,7 @@ const NOT_CHECKED = [
   "Trousers, skirts, dresses and jackets. This version reads tops",
 ];
 
-const TITLE: Record<Run["summary"]["kind"], string> = { shirts: "Test shirt", products: "Real products" };
+const TITLE: Record<Run["summary"]["kind"], string> = { shirts: "Test shirt", products: "Products" };
 
 function RunRow({ run }: { run: Run }) {
   const { fibs, honest, pictures, scenes, kind } = run.summary;
@@ -47,7 +47,7 @@ function RunRow({ run }: { run: Run }) {
     <li className="border-t border-line py-7">
       <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[17rem_1fr_1fr]">
         <div>
-          <h4 className="text-xl">{TITLE[kind]}</h4>
+          <h4 className="text-xl font-semibold">{TITLE[kind]}</h4>
           <p className="mt-1 text-[0.95rem] text-soft">{run.note} {pictures} pictures, {scenes} scenes.</p>
         </div>
         <div>
@@ -119,7 +119,7 @@ export default function MethodPage() {
           </table>
         </div>
         <h2 className="mt-16 text-[clamp(1.9rem,3.6vw,3rem)]">What we read off your products</h2>
-        <p className="mt-3 max-w-[66ch]">The test shirt on the same person tells us their light and their size in the picture. Then the product is laid flat again and compared with your own drawing of it. Shirt evidence and product evidence stay apart, and only the product can fail a preview.</p>
+        <p className="mt-3 max-w-[66ch]">The test shirt on the same person tells us their light and their size in the picture. Then the product is laid flat again and compared with your own drawing of it. Shirt evidence and product evidence stay apart. The shirt can speak for a gap, but it never clears or fails a product by itself.</p>
         <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on products">
           <table className="w-full min-w-[40rem] text-left">
             <thead><tr className="border-b-2 border-ink">{["Check", "What we compare", "Limit"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
@@ -133,9 +133,9 @@ export default function MethodPage() {
         <div>
           <h2 className="text-[clamp(1.9rem,3.6vw,3rem)]">How a verdict is made</h2>
           <dl className="mt-6 grid gap-6">
-            <div><dt><VerdictTag verdict="safe" /></dt><dd className="mt-2">Every important check matched, and the test shirt behaved on this person.</dd></div>
-            <div><dt><VerdictTag verdict="warn" /></dt><dd className="mt-2">Something small changed, or one check could not be done. The shopper sees a plain caption.</dd></div>
-            <div><dt><VerdictTag verdict="check" /></dt><dd className="mt-2">Something big changed, tries disagreed, a picture is missing, or too little could be checked. The shopper sees your product photo until a person decides.</dd></div>
+            <div><dt><VerdictTag verdict="safe" /></dt><dd className="mt-2">Every check on the product matched.</dd></div>
+            <div><dt><VerdictTag verdict="warn" /></dt><dd className="mt-2">Something small changed, or a check could not be done but the test shirt kept that same detail on the same person. The shopper sees a plain caption.</dd></div>
+            <div><dt><VerdictTag verdict="check" /></dt><dd className="mt-2">Something big changed, a try is missing, or a check could not be done and nothing else speaks for it. The shopper sees your product photo until a person decides.</dd></div>
           </dl>
           <p className="mt-6">&ldquo;Could not check&rdquo; never counts as a pass.</p>
         </div>

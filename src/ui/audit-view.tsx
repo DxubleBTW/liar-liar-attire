@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { compare, leadRun, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
+import { capturedBetween, compare, leadRun, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
 import { VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { isSampleId, photoUrl, pictureUrl } from "@/sample/urls";
@@ -28,6 +28,7 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
   const cells = matrix(audit);
   const counts = verdictCounts(cells);
   const state = progress(audit);
+  const made = capturedBetween(audit);
   const drifts = useMemo(() => (baseline ? compare(baseline, audit) : []), [baseline, audit]);
   const nameOf = (id: string): string => products.find((p) => p.id === id)?.name ?? id;
 
@@ -39,6 +40,7 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
           <span className="text-[0.95rem] text-soft">{sample ? "Sample date" : "Checked"} {when(audit.createdAt)}</span>
         </div>
         <h1 className="mt-3 text-[clamp(2.1rem,4.6vw,3.8rem)]">{audit.name}</h1>
+        {made ? <p className="mt-3 max-w-[68ch] text-soft">Clothsy made these pictures {when(made.from) === when(made.to) ? `on ${when(made.from)}` : `between ${when(made.from)} and ${when(made.to)}`}. We saved them unchanged.</p> : null}
         {audit.mode === "simulated" ? (
           <p className="mt-3 max-w-[68ch] text-soft">Our own simulator drew these pictures and we planted the fibs. This shows how a check works. It is not a result about Clothsy.</p>
         ) : null}
@@ -62,7 +64,7 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
       <section className="wrap mt-12" aria-labelledby="grid">
         <h2 id="grid" className="text-3xl">Every product on every person</h2>
         <div className="relative mt-6 overflow-x-auto pb-3">
-          <table className="w-full min-w-[56rem] table-fixed border-collapse">
+          <table className="w-full table-fixed border-collapse" style={{ minWidth: `${8 + audit.personIds.length * 9.6}rem`, maxWidth: `${11 + audit.personIds.length * 15}rem` }}>
             <caption className="sr-only">Verdict for each product on each person. Open a cell for the evidence.</caption>
             <thead>
               <tr>

@@ -27,7 +27,7 @@ export default async function NewCheckPage({ searchParams }: { searchParams: Pro
         products={PRODUCTS.map((p) => ({ id: p.id, name: p.name, drawing: <Drawing garment={p.id} /> }))}
         people={DRAWN_PEOPLE.map((p) => p.id)}
         baseline={old ? { id: old.id, name: old.name, productIds: old.productIds, personIds: old.personIds.filter((id) => DRAWN_PEOPLE.some((p) => p.id === id)) } : null}
-        saved={saved ? { productIds: saved.productIds, personIds: saved.personIds, repeats: saved.repeats, from: day(saved.from), to: day(saved.to) } : null}
+        saved={saved ? { productIds: saved.productIds, personIds: saved.personIds, repeats: saved.repeats, made: day(saved.from) === day(saved.to) ? `on ${day(saved.from)}` : `between ${day(saved.from)} and ${day(saved.to)}` } : null}
       />
     </div>
   );

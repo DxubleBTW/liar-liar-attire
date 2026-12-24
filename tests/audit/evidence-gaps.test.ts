@@ -1,6 +1,6 @@
 /** Ways a preview could look safer than its evidence. Each one was reproduced by an outside review before it was fixed. */
 import { describe, expect, it } from "vitest";
-import { cell, compare, exportRows, leadRun, matrix } from "@/core/audit";
+import { capturedBetween, cell, compare, exportRows, leadRun, matrix } from "@/core/audit";
 import { AuditSchema, cellKey, type Audit, type Override } from "@/core/domain";
 import { checkAudit } from "@/cli/check";
 import { SAMPLE_FIRST, SAMPLE_UPDATE } from "@/sample";
@@ -122,5 +122,15 @@ describe("checks of different kinds", () => {
   it("are never compared with each other", () => {
     const simulated = audit({ productIds: [PLAIN_TEE], personIds: ["m1"], runs: [done("m1", PRODUCT(PLAIN_TEE), product())] });
     expect(compare({ ...simulated, mode: "replay" }, simulated)).toEqual([]);
+  });
+});
+
+describe("when real pictures were made", () => {
+  it("comes from the pictures, not from the day of the check, and simulated pictures have no such date", () => {
+    const base = audit({ productIds: [PLAIN_TEE], personIds: ["m1"], runs: [done("m1", PRODUCT(PLAIN_TEE), product()), done("m1", PRODUCT(PLAIN_TEE), product(), { repeat: 2 })] });
+    expect(capturedBetween(base)).toBeNull();
+    const dates = ["2026-12-22T09:00:00.000Z", "2026-12-20T09:00:00.000Z"];
+    const saved: Audit = { ...base, mode: "replay", runs: base.runs.map((r, i) => (r.state.status === "done" ? { ...r, state: { ...r.state, source: { mode: "replay", tryOnId: `t${i}`, capturedAt: dates[i]! } } } : r)) };
+    expect(capturedBetween(saved)).toEqual({ from: dates[1], to: dates[0] });
   });
 });

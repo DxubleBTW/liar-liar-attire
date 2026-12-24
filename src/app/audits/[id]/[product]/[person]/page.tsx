@@ -57,7 +57,7 @@ export default async function EvidencePage(props: Props) {
   return (
     <div className="wrap pt-8">
       <nav aria-label="Previews" className="no-print flex flex-wrap items-center justify-between gap-x-3">
-        <Link href={`/audits/${audit.id}`} className="min-h-11 content-center underline">Back to {audit.name}</Link>
+        <Link href={`/audits/${audit.id}`} className="block min-h-11 max-w-full content-center truncate underline">Back to {audit.name}</Link>
         <span className="flex gap-5 max-sm:w-full"><Link href={before} className="min-h-11 content-center underline">Previous</Link><Link href={after} className="min-h-11 content-center underline">Next</Link></span>
       </nav>
       <h1 className="mt-4 text-[clamp(2rem,4vw,3.2rem)]">{product.name} on {person.name}</h1>

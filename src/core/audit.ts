@@ -61,6 +61,13 @@ export function progress(audit: Audit): Progress {
   return { total: audit.runs.length, done, failed, waiting: audit.runs.length - done - failed };
 }
 
+/** When the engine really made the pictures. A replayed or reused picture can be older than the check. Null for simulated ones. */
+export function capturedBetween(audit: Audit): { from: string; to: string } | null {
+  const times = audit.runs.filter(isDone).flatMap((r) => (r.state.source.mode === "simulated" ? [] : [r.state.source.capturedAt])).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const [from, to] = [times[0], times.at(-1)];
+  return from === undefined || to === undefined ? null : { from, to };
+}
+
 export interface Speed { median: number; slowest: number; samples: number }
 /** Null when nothing finished yet. For simulated audits this is our drawing time, not Clothsy's. */
 export function speed(audit: Audit): Speed | null {

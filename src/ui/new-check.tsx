@@ -8,7 +8,7 @@ import { ApiErrorSchema, AuditReplySchema, type NewAuditInput } from "@/shared/a
 
 export interface Choice { id: string; name: string; drawing: ReactNode }
 /** What the replay pack holds. The dates are already formatted for people. */
-export interface SavedResults { productIds: readonly string[]; personIds: readonly string[]; repeats: number; from: string; to: string }
+export interface SavedResults { productIds: readonly string[]; personIds: readonly string[]; repeats: number; made: string }
 type EngineChoice = "replay" | "first" | "update";
 
 export function NewCheck({ products, people, baseline, saved }: { products: readonly Choice[]; people: readonly string[]; baseline: { id: string; name: string; productIds: readonly string[]; personIds: readonly string[] } | null; saved: SavedResults | null }) {
@@ -96,7 +96,7 @@ export function NewCheck({ products, people, baseline, saved }: { products: read
       <fieldset className="max-w-2xl">
         <legend className="font-display text-2xl font-extrabold">Try-on engine</legend>
         <div className="mt-3 grid gap-1">
-          {saved ? <Radio checked={engine === "replay"} onChange={() => choose("replay")} title="Saved Clothsy results" text={`Real try-ons we bought between ${saved.from} and ${saved.to}. Playing them back is free.`} /> : null}
+          {saved ? <Radio checked={engine === "replay"} onChange={() => choose("replay")} title="Saved Clothsy results" text={`Real try-ons we bought ${saved.made}. Playing them back is free.`} /> : null}
           <Radio checked={engine === "first"} onChange={() => choose("first")} title="Pretend engine 1" text="Mostly honest, with two fibs we planted." />
           <Radio checked={engine === "update"} onChange={() => choose("update")} title="Pretend engine 2" text="The same engine after a made-up update. One thing got fixed, others broke." />
           <div className="flex gap-3 py-2 text-soft"><span aria-hidden="true" className="mt-1 size-5 shrink-0 rounded-full border-2 border-line" /><p><span className="block font-semibold">Clothsy</span>Real checks cost credits, so they start from the command line, where the price is shown first and nothing runs until you say yes. See the readme.</p></div>

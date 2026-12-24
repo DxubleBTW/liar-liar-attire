@@ -12,10 +12,10 @@ export const getImage = (app: App) => (_request: Request, params: Promise<{ hash
   guarded("GET /api/images/[hash]", async () => {
     const parsed = ContentHashSchema.safeParse((await params).hash);
     if (!parsed.success) return badRequest("That picture address is not valid.");
-    // A shopper's photo or result looks the same as an unknown picture from outside.
-    if (await app.tries.isPrivate(parsed.data)) return notFound("We could not find that picture.");
+    // A shopper's photo or result looks the same as an unknown picture from outside. The private mark is written before
+    // the picture, so asking for the picture first and the mark second leaves no moment in which one slips through.
     const blob = await app.store.blobs.get(parsed.data);
-    if (!blob) return notFound("We could not find that picture.");
+    if (!blob || (await app.tries.isPrivate(parsed.data))) return notFound("We could not find that picture.");
     return new Response(bodyOf(blob.bytes), {
       status: 200,
       headers: { "content-type": blob.mime, "cache-control": IMMUTABLE, "x-content-type-options": "nosniff" },

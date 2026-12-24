@@ -13,6 +13,7 @@ import { createLedger } from "@/server/ledger";
 import { failed, finished } from "@/server/providers/progress";
 import { advanceAudit, createAudit, deleteAudit, deleteOverride, exportAudit, getAudit, putOverride, retryRun } from "@/server/routes/audits";
 import { DEFAULT_CAPTION, getGate } from "@/server/routes/gate";
+import { createPrivateBlobs } from "@/server/live-tries";
 import { getImage, getPersonPhoto, getShirt } from "@/server/routes/pictures";
 import { createMemoryStore, sha256Hex, type Store } from "@/server/store/memory-store";
 import { ApiErrorSchema, AuditReplySchema, GateReplySchema, type NewAuditInput } from "@/shared/api";
@@ -432,6 +433,23 @@ describe("ids and keys", () => {
     expect((await getImage(app)(request("/api/images/x"), params({ hash: "not-a-hash" }))).status).toBe(400);
     expect((await getImage(app)(request("/api/images/x"), params({ hash: "A".repeat(64) }))).status).toBe(400);
     expect((await getImage(app)(request("/api/images/x"), params({ hash: "a".repeat(64) }))).status).toBe(404);
+  });
+
+  it("never hands out a shopper's picture that is saved while someone asks for it", async () => {
+    const memory = createMemoryStore();
+    const bytes = await jpeg();
+    const hash = sha256Hex(bytes);
+    let arrives: (() => Promise<unknown>) | null = null;
+    // The shopper's picture lands in the middle of the request, right before the bytes are read.
+    const app = makeApp(null, { ...memory, blobs: { ...memory.blobs, get: async (h) => {
+      const save = arrives;
+      arrives = null;
+      await save?.();
+      return memory.blobs.get(h);
+    } } });
+    const hold = createPrivateBlobs(memory, { discard: async () => undefined } as never);
+    arrives = () => hold.hold("someone", bytes, "image/jpeg");
+    expect((await getImage(app)(request(`/api/images/${hash}`), params({ hash }))).status).toBe(404);
     for (const id of ["upload-1", "../m1", "m9"]) expect((await getPersonPhoto(app)(request("/api/people/x/photo"), params({ id }))).status).toBe(404);
     for (const id of ["m1", "p1"]) {
       const res = await getPersonPhoto(app)(request(`/api/people/${id}/photo`), params({ id }));

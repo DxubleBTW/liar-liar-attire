@@ -7,7 +7,7 @@ import { clamp, createRaster, seededRandom, type Raster } from "@/core/image/ras
 import { BODY, CANVAS, HEM_BAND, type InkColor, type ShirtDesign } from "@/core/shirt/design";
 import { SLEEVE } from "@/core/shirt/shapes";
 import { CALM, type Harmless, type Lie } from "./changes";
-import { dressDesign, recolor, sampleGarment, type FlatGarment } from "./garments";
+import { dressDesign, eraseLogo, recolor, sampleGarment, type FlatGarment } from "./garments";
 import { blend, blur, drawEllipse, drawLimb, onLimb, profile, roundShade, type Vec } from "./paint";
 import { PICTURE, type Mannequin } from "./people";
 
@@ -59,7 +59,7 @@ export function renderShirtTryOn(m: Mannequin, design: ShirtDesign, options: { l
 
 export function renderGarmentTryOn(m: Mannequin, garment: FlatGarment, options: { lies?: readonly Lie[]; harmless?: Harmless; seed?: number } = {}): SimulatedTryOn {
   const lies = options.lies ?? [];
-  return dress(m, recolor(garment, lies), [], 100, lies, options.harmless ?? CALM, options.seed ?? 1);
+  return dress(m, recolor(eraseLogo(garment, lies), lies), [], 100, lies, options.harmless ?? CALM, options.seed ?? 1);
 }
 
 // -------------------------------------------------------------------- dressing

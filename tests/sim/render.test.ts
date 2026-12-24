@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { productRaster } from "@/catalog/products";
-import { colorDistance, rgbToOklab, type Oklab } from "@/core/image/color";
+import { getProduct, productRaster } from "@/catalog/products";
+import { colorDistance, hexToRgb, rgbToOklab, type Oklab } from "@/core/image/color";
 import { median, type Raster } from "@/core/image/raster";
 import { COLOR_KEYS, COLOR_LAB, createDesign, type DesignId, type InkColor } from "@/core/shirt/design";
 import { CALM, type Harmless, type Lie } from "@/sim/changes";
+import { eraseLogo, type FlatGarment } from "@/sim/garments";
 import { MANNEQUINS } from "@/sim/people";
 import { renderGarmentTryOn, renderPerson, renderShirtTryOn, type SimulatedTryOn, type TrueMark } from "@/sim/render";
 
@@ -61,13 +62,47 @@ describe("simulated try-on", () => {
     expect(differingBytes(render([lie]).image, honest().image)).toBeGreaterThan(0);
   });
 
-  // BUG in src/sim/render.ts / src/sim/garments.ts (not owned here): nothing handles { kind: "lost-logo" }.
-  // renderGarmentTryOn passes the lie only to recolor(), which ignores it, so the emblem stays on the picture.
-  it.fails("changes the picture for lost-logo on a garment with a logo", () => {
-    const garment = { raster: productRaster("halfmoon-logo-tee", 0.5), scale: 0.5 };
-    const plain = renderGarmentTryOn(MANNEQUINS[0]!, garment);
-    const lied = renderGarmentTryOn(MANNEQUINS[0]!, garment, { lies: [LIES["lost-logo"]] });
-    expect(differingBytes(lied.image, plain.image)).toBeGreaterThan(0);
+  describe("lost-logo on a garment with a logo", () => {
+    const product = getProduct("halfmoon-logo-tee");
+    const raster = productRaster(product.id, 0.5);
+    const logo = { rect: product.logo!, fabric: product.baseColor };
+    const garment: FlatGarment = { raster, scale: 0.5, logo };
+
+    it("changes the picture", () => {
+      const plain = renderGarmentTryOn(MANNEQUINS[0]!, garment);
+      const lied = renderGarmentTryOn(MANNEQUINS[0]!, garment, { lies: [LIES["lost-logo"]] });
+      expect(differingBytes(lied.image, plain.image)).toBeGreaterThan(0);
+    });
+
+    it("paints every opaque pixel in the logo box with the fabric and leaves the rest alone", () => {
+      const erased = eraseLogo(garment, [LIES["lost-logo"]]).raster;
+      const fabric = hexToRgb(product.baseColor);
+      const [x0, y0] = [Math.floor(logo.rect.x * 0.5), Math.floor(logo.rect.y * 0.5)];
+      const [x1, y1] = [Math.ceil((logo.rect.x + logo.rect.w) * 0.5), Math.ceil((logo.rect.y + logo.rect.h) * 0.5)];
+      let inside = 0;
+      let outsideChanged = 0;
+      for (let y = 0; y < raster.height; y++) {
+        for (let x = 0; x < raster.width; x++) {
+          const p = (y * raster.width + x) * 4;
+          const before = Array.from(raster.data.subarray(p, p + 4));
+          const after = Array.from(erased.data.subarray(p, p + 4));
+          if (x >= x0 && x < x1 && y >= y0 && y < y1 && before[3]! > 0) {
+            inside++;
+            expect(after).toEqual([...fabric, before[3]]);
+          } else if (after.some((v, i) => v !== before[i])) outsideChanged++;
+        }
+      }
+      expect(inside).toBeGreaterThan(0);
+      expect(outsideChanged).toBe(0);
+    });
+
+    it("leaves garments without a logo exactly as they were", () => {
+      const bare: FlatGarment = { raster, scale: 0.5 };
+      expect(eraseLogo(bare, [LIES["lost-logo"]])).toBe(bare);
+      const plain = renderGarmentTryOn(MANNEQUINS[0]!, bare);
+      const lied = renderGarmentTryOn(MANNEQUINS[0]!, bare, { lies: [LIES["lost-logo"]] });
+      expect(differingBytes(lied.image, plain.image)).toBe(0);
+    });
   });
 
   it("reports shown: null for a blank row and only that row", () => {

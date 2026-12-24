@@ -2,7 +2,7 @@
  * Paid try-ons through the official clothsy-ai SDK. Every create holds a ledger reservation first,
  * and start() and check() are short steps, so a page can drive a long try-on without holding a request open.
  */
-import type { Clothsy, TryOn } from "clothsy-ai";
+import { Clothsy, type TryOn } from "clothsy-ai";
 import { ImageProblem, inspectResult } from "@/server/images/prepare";
 import { FetchProblem, fetchImage } from "@/server/net/safe-fetch";
 import {
@@ -21,6 +21,9 @@ import { requestKey } from "./request-key";
 /** A try-on still pending this long after it started is reported as a temporary timeout; its ticket stays good. */
 export const PENDING_LIMIT_MS = 5 * 60_000;
 const EXPIRED_STATUSES: readonly number[] = [403, 404, 410];
+
+/** An SDK retry can mask a paid, lost reply with a later refusal. Only the ledger may retry. */
+export const createClothsyClient = (apiKey: string): Clothsy => new Clothsy({ apiKey, maxRetries: 0 });
 
 export interface LiveProviderOptions {
   client: Clothsy;
@@ -111,7 +114,7 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
         idempotencyKey: idempotencyKey(entry.key, entry.attempt),
       });
     } catch (error) {
-      if (fresh && surelyNotStarted(error)) return refundOrContinue(entry, error);
+      if (fresh && client.maxRetries === 0 && surelyNotStarted(error)) return refundOrContinue(entry, error);
       // It may have started and been charged. The next start sends the same Idempotency-Key, so
       // Clothsy returns that try-on instead of making a second one.
       return failed(failureFor(error), true);

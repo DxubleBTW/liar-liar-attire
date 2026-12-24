@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { compare, leadRun, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
-import { isDone, VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
+import { VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { isSampleId, photoUrl, pictureUrl } from "@/sample/urls";
 import { ApiErrorSchema, AuditReplySchema } from "@/shared/api";

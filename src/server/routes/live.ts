@@ -26,21 +26,25 @@ async function readForm(request: Request, bytes: Uint8Array): Promise<FormData |
 }
 
 export const getLiveStatus = (app: App) => (): Promise<Response> =>
-  guarded("GET /api/live", async () => json(app.tries.status(app.tries.available ? await app.limits.liveLeftToday() : 0)));
+  guarded("GET /api/live", async () => {
+    await app.tries.sweep();
+    return json(app.tries.status(app.tries.available ? await app.limits.liveLeftToday() : 0));
+  });
 
 export const postLive = (app: App) => (request: Request): Promise<Response> =>
   guarded("POST /api/live", async () => {
+    await app.tries.sweep();
     const origin = wrongOrigin(request);
     if (origin) return origin;
     if (!app.tries.available) return apiError(503, "live-off", "Live try-ons are turned off here.");
     const limited = limit(app.limits.live, clientKey(request, app.trustProxy));
     if (limited) return limited;
-    if (!(await app.limits.liveDaily.take()).ok) return tooMany(untilTomorrow(app.now()));
+    const take = await app.limits.liveDaily.take();
+    if (!take.ok) return tooMany(untilTomorrow(app.now()));
 
     // The day's allowance is given back unless a try-on went out that may have cost a credit.
-    let spent = false;
+    let uncharged = true;
     try {
-      await app.tries.sweep();
       const bytes = await readLimited(request, MAX_UPLOAD_BYTES + FORM_OVERHEAD);
       if (bytes === null) return tooLarge(PHOTO_TOO_LARGE);
       const form = await readForm(request, bytes);
@@ -61,11 +65,13 @@ export const postLive = (app: App) => (request: Request): Promise<Response> =>
         if (!(error instanceof ImageProblem)) throw error;
         return error.code === "too-large" ? tooLarge(error.message) : apiError(400, "bad-image", error.message);
       }
+      // An exception after submission can mean the paid reply could not be saved.
+      uncharged = false;
       const tried = await app.tries.start(productId, photo);
-      spent = !(tried.state.status === "failed" && !tried.state.failure.creditSpent);
+      uncharged = tried.state.status === "failed" && !tried.state.failure.creditSpent;
       return json(tried, 201);
     } finally {
-      if (!spent) await app.limits.liveDaily.giveBack();
+      if (uncharged) await app.limits.liveDaily.giveBack(take.day);
     }
   });
 
@@ -75,6 +81,7 @@ const gone = (): Response => notFound("This try-on is not here. It may have been
 
 export const getLiveTry = (app: App) => (_request: Request, params: Promise<IdParams>): Promise<Response> =>
   guarded("GET /api/live/[id]", async () => {
+    await app.tries.sweep();
     const { id } = await params;
     if (!isTryId(id)) return badId();
     const tried = await app.tries.get(id);
@@ -83,6 +90,7 @@ export const getLiveTry = (app: App) => (_request: Request, params: Promise<IdPa
 
 export const getLiveImage = (app: App) => (_request: Request, params: Promise<IdParams>): Promise<Response> =>
   guarded("GET /api/live/[id]/image", async () => {
+    await app.tries.sweep();
     const { id } = await params;
     if (!isTryId(id)) return badId();
     const image = await app.tries.image(id);
@@ -95,6 +103,7 @@ export const getLiveImage = (app: App) => (_request: Request, params: Promise<Id
 
 export const deleteLiveTry = (app: App) => (request: Request, params: Promise<IdParams>): Promise<Response> =>
   guarded("DELETE /api/live/[id]", async () => {
+    await app.tries.sweep();
     const origin = wrongOrigin(request);
     if (origin) return origin;
     const { id } = await params;

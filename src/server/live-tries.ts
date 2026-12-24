@@ -1,7 +1,7 @@
 /**
  * One live try-on for a shopper: their photo, one paid try-on of one product, and one reading of the result.
  * The photo and the result are private. Each is listed under private-blobs/<hash> before its bytes are stored,
- * so /api/images can refuse them, and everything is deleted 24 hours after it was made, or earlier on request.
+ * so /api/images can refuse them. Live requests sweep expired tries and shoppers can delete theirs sooner.
  */
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -15,6 +15,8 @@ import { measure } from "./measure";
 import { sha256Hex, type Store } from "./store/memory-store";
 
 export const LIVE_TTL_MS = 24 * 3_600_000;
+const RETRY_WINDOW_MS = 30 * 60_000;
+const SWEEP_INTERVAL_MS = 60_000;
 const TRIES = "live-tries";
 const PRIVATE = "private-blobs";
 
@@ -32,6 +34,7 @@ const StoredTrySchema = z.object({
   deleteAfter: z.iso.datetime(),
   photo: ContentHashSchema,
   state: StoredStateSchema,
+  deleting: z.literal(true).exactOptional(),
 });
 type StoredTry = z.infer<typeof StoredTrySchema>;
 
@@ -67,8 +70,9 @@ export function createPrivateBlobs(store: Store, ledger: Pick<CreditLedger, "dis
   const mark = (hash: ContentHash, edit: (current: string[]) => Promise<string[]>): Promise<{ owners: string[] }> =>
     store.records.update(PRIVATE, hash, async (value) => ({ owners: await edit(owners(value)) }));
   const put = async (owner: string | null, bytes: Uint8Array, mime: "image/jpeg" | "image/png"): Promise<ContentHash> => {
-    // Blobs are stored under their own SHA-256, so the marker can be written before the bytes exist.
     const hash = sha256Hex(bytes);
+    // Readers do not take the update lock. Commit the permanent marker before exposing any bytes.
+    await store.records.update(PRIVATE, hash, (value) => ({ owners: owners(value) }));
     await mark(hash, async (current) => {
       await store.blobs.put(bytes, mime);
       return owner === null || current.includes(owner) ? current : [...current, owner];
@@ -107,7 +111,7 @@ export interface LiveTries {
   get(id: string): Promise<LiveTry | null>;
   image(id: string): Promise<{ bytes: Uint8Array; mime: "image/jpeg" | "image/png" } | null>;
   remove(id: string): Promise<void>;
-  /** Deletes every try past its time. */
+  /** Checks for expired tries at most once a minute. Direct reads always enforce expiry. */
   sweep(): Promise<void>;
   isPrivate(hash: ContentHash): Promise<boolean>;
 }
@@ -120,6 +124,7 @@ const unreadable: Failure = { kind: "bad-image", message: "The finished picture 
 
 export function createLiveTries(options: { store: Store; provider: TryOnProvider | null; privateBlobs: PrivateBlobs; now: () => Date }): LiveTries {
   const { store, provider, privateBlobs, now } = options;
+  let nextSweep = 0;
   const garmentOf = (productId: string): GarmentRef => ({ kind: "product", id: productId });
 
   const load = async (id: string): Promise<StoredTry | null> => {
@@ -131,12 +136,24 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
   const setState = (id: string, state: StoredState): Promise<StoredTry> =>
     store.records.update(TRIES, id, (current) => {
       if (current === null) throw new TryGone();
-      return StoredTrySchema.parse({ ...StoredTrySchema.parse(current), state });
+      const record = StoredTrySchema.parse(current);
+      if (record.deleting) throw new TryGone();
+      // An older poll might arrive after a second one finished.
+      return record.state.status === "running" ? { ...record, state: StoredStateSchema.parse(state) } : record;
     });
 
   async function remove(id: string): Promise<void> {
-    const record = await load(id);
-    if (!record) return;
+    // Freeze the list of holds before releasing either of them. A sweep can resume a failed delete.
+    let record: StoredTry;
+    try {
+      record = await store.records.update(TRIES, id, (current): StoredTry => {
+        if (current === null) throw new TryGone();
+        return { ...StoredTrySchema.parse(current), deleting: true };
+      });
+    } catch (error) {
+      if (error instanceof TryGone) return;
+      throw error;
+    }
     await privateBlobs.release(id, record.photo);
     if (record.state.status === "done") await privateBlobs.releaseResult(id, record.state.image);
     await store.records.delete(TRIES, id);
@@ -145,7 +162,13 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
   async function finish(record: StoredTry, progress: TryOnProgress): Promise<StoredTry> {
     if (progress.status === "pending") return setState(record.id, { status: "running", ticket: progress.ticket });
     const { outcome } = progress;
-    if (outcome.status === "failed") return setState(record.id, { status: "failed", failure: outcome.failure });
+    if (outcome.status === "failed") {
+      const { ticket, failure } = outcome;
+      if (ticket && failure.retryable && now().getTime() - Date.parse(record.createdAt) < RETRY_WINDOW_MS) {
+        return setState(record.id, { status: "running", ticket });
+      }
+      return setState(record.id, { status: "failed", failure });
+    }
     const image = await privateBlobs.hold(record.id, outcome.bytes, outcome.mime);
     let state: StoredState;
     try {
@@ -157,13 +180,13 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
       logError("live-measure", error);
       state = { status: "failed", failure: unreadable };
     }
-    if (state.status === "failed") await privateBlobs.releaseResult(record.id, image);
+    let saved: StoredTry | undefined;
     try {
-      return await setState(record.id, state);
-    } catch (error) {
-      // Deleted while we measured: the result must not outlive its try.
-      if (state.status === "done") await privateBlobs.releaseResult(record.id, image);
-      throw error;
+      saved = await setState(record.id, state);
+      return saved;
+    } finally {
+      // A deleted try or a competing terminal response cannot keep an unreferenced result.
+      if (saved?.state.status !== "done" || saved.state.image !== image) await privateBlobs.releaseResult(record.id, image);
     }
   }
 
@@ -184,7 +207,7 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
   async function fresh(id: string): Promise<StoredTry | null> {
     const record = await load(id);
     if (!record) return null;
-    if (!expired(record)) return record;
+    if (!record.deleting && !expired(record)) return record;
     await remove(id);
     return null;
   }
@@ -244,6 +267,9 @@ export function createLiveTries(options: { store: Store; provider: TryOnProvider
     remove,
 
     async sweep() {
+      const at = now().getTime();
+      if (at < nextSweep) return;
+      nextSweep = at + SWEEP_INTERVAL_MS;
       for (const id of await store.records.list(TRIES)) {
         try {
           await fresh(id);

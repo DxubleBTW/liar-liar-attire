@@ -9,11 +9,16 @@ import { createApp, type App } from "@/server/app";
 import type { TryOnProgress, TryOnProvider, TryOnRequest } from "@/server/contracts";
 import { MESSAGES } from "@/server/http";
 import { prepareUpload } from "@/server/images/prepare";
-import { finished, pending } from "@/server/providers/progress";
+import { createLedger } from "@/server/ledger";
+import { createPrivateBlobs } from "@/server/live-tries";
+import { createLiveProvider } from "@/server/providers/live";
+import { FAILURES } from "@/server/providers/live-failures";
+import { finished, pending, waiting } from "@/server/providers/progress";
 import { getImage } from "@/server/routes/pictures";
 import { deleteLiveTry, getLiveImage, getLiveStatus, getLiveTry, postLive } from "@/server/routes/live";
 import { createMemoryStore, sha256Hex } from "@/server/store/memory-store";
 import { ApiErrorSchema, LiveStatusSchema, LiveTrySchema, type LiveTry } from "@/shared/api";
+import { fakeClock, fakeClothsy, FAKE_KEY } from "../cli/fakes";
 
 const HOST = "localhost:3000";
 const KEY = "clothsy_live_SECRET-test-key-9f8e7d";
@@ -88,6 +93,12 @@ async function started(app: App, body: FormData | Promise<FormData> = form()): P
 const read = (app: App, id: string): Promise<Response> => getLiveTry(app)(request(`/api/live/${id}`), params({ id }));
 const status = async (app: App) => LiveStatusSchema.parse(await (await getLiveStatus(app)()).json());
 const errorOf = async (res: Response) => ApiErrorSchema.parse(await res.json()).error;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -195,6 +206,120 @@ describe("starting a live try-on", () => {
 });
 
 describe("a live try-on from start to done", () => {
+  it("keeps a paid ticket across a temporary failure and collects it on the next read", async () => {
+    const result = await jpeg(300, 400);
+    const provider = fakeLive({ check: async (ticket) => provider.checks.length === 1
+      ? waiting(FAILURES.serviceDown, ticket)
+      : succeedWith(result)() });
+    const app = makeApp(provider);
+    const { id } = await started(app);
+    expect((await app.tries.get(id))?.state.status).toBe("running");
+    expect((await app.tries.get(id))?.state.status).toBe("done");
+    expect(provider.checks).toEqual(["tryon_fake_1", "tryon_fake_1"]);
+    expect(provider.starts).toHaveLength(1);
+  });
+
+  it("stops temporary failures 30 minutes from the original start", async () => {
+    const clock = { at: START };
+    const provider = fakeLive({ check: async (ticket) => waiting(FAILURES.timeout, ticket) });
+    const app = makeApp(provider, ON, clock);
+    const { id } = await started(app);
+    clock.at += 30 * 60_000 - 1;
+    expect((await app.tries.get(id))?.state.status).toBe("running");
+    clock.at++;
+    expect((await app.tries.get(id))?.state).toMatchObject({ status: "failed", failure: { kind: "timeout", creditSpent: true } });
+    await app.tries.get(id);
+    expect(provider.checks).toHaveLength(2);
+  });
+
+  it("deletes a result that finishes while the photo is being released", async () => {
+    const result = await jpeg(300, 400, { r: 3, g: 4, b: 5 });
+    const poll = deferred<TryOnProgress>();
+    const checking = deferred<void>();
+    const provider = fakeLive({ check: async () => { checking.resolve(); return poll.promise; } });
+    const app = makeApp(provider);
+    const { id } = await started(app);
+    const photo = provider.starts[0]!.person.hash;
+    const deleting = deferred<void>();
+    const resume = deferred<void>();
+    const drop = app.store.blobs.delete;
+    app.store.blobs.delete = async (hash) => {
+      if (hash === photo) { deleting.resolve(); await resume.promise; }
+      await drop(hash);
+    };
+    const reading = app.tries.get(id);
+    await checking.promise;
+    const removal = app.tries.remove(id);
+    await deleting.promise;
+    poll.resolve(await succeedWith(result)());
+    const late = await reading;
+    resume.resolve();
+    await removal;
+    await app.tries.sweep();
+    expect(late).toBeNull();
+    expect(await app.tries.get(id)).toBeNull();
+    expect(await app.store.blobs.get(photo)).toBeNull();
+    expect(await app.store.blobs.get(sha256Hex(result))).toBeNull();
+  });
+
+  it("ignores a pending response that arrives after another poll has completed", async () => {
+    const result = await jpeg(300, 400, { r: 12, g: 13, b: 14 });
+    const slow = deferred<TryOnProgress>();
+    const checking = deferred<void>();
+    const provider = fakeLive({ check: async () => {
+      if (provider.checks.length === 1) { checking.resolve(); return slow.promise; }
+      return succeedWith(result)();
+    } });
+    const app = makeApp(provider);
+    const { id } = await started(app);
+    const reading = app.tries.get(id);
+    await checking.promise;
+    expect((await app.tries.get(id))?.state.status).toBe("done");
+    slow.resolve(pending("tryon_fake_1"));
+    expect((await reading)?.state.status).toBe("done");
+    await app.tries.remove(id);
+    expect(await app.store.blobs.get(sha256Hex(result))).toBeNull();
+  });
+
+  it("hides an interrupted deletion immediately and finishes it on a later sweep", async () => {
+    const clock = { at: START };
+    const result = await jpeg(300, 400, { r: 36, g: 31, b: 93 });
+    const provider = fakeLive({ start: succeedWith(result) });
+    const app = makeApp(provider, ON, clock);
+    const { id } = await started(app);
+    const photo = provider.starts[0]!.person.hash;
+    const drop = vi.spyOn(app.store.blobs, "delete").mockRejectedValue(new Error("disk busy"));
+    await expect(app.tries.remove(id)).rejects.toThrow("disk busy");
+    expect((await read(app, id)).status).toBe(404);
+    expect((await getLiveImage(app)(request("/x"), params({ id }))).status).toBe(404);
+    drop.mockRestore();
+    clock.at += 60_000;
+    await status(app);
+    expect(await app.store.records.read("live-tries", id)).toBeNull();
+    expect(await app.store.blobs.get(photo)).toBeNull();
+    expect(await app.store.blobs.get(sha256Hex(result))).toBeNull();
+  });
+
+  it.each(["status", "get", "image", "delete"])("sweeps unrelated expired tries on %s, once a minute", async (route) => {
+    const clock = { at: START };
+    const app = makeApp(fakeLive(), ON, clock);
+    const old = await started(app);
+    clock.at += 25 * 3_600_000;
+    const id = "try-" + "a".repeat(24);
+    const list = vi.spyOn(app.store.records, "list");
+    if (route === "status") await status(app);
+    if (route === "get") await read(app, id);
+    if (route === "image") await getLiveImage(app)(request("/x"), params({ id }));
+    if (route === "delete") await deleteLiveTry(app)(request("/x", { method: "DELETE" }), params({ id }));
+    expect(await app.store.records.read("live-tries", old.id)).toBeNull();
+    clock.at += 59_999;
+    await Promise.all([status(app), read(app, id)]);
+    expect(list).toHaveBeenCalledTimes(1);
+    clock.at++;
+    await Promise.all([status(app), read(app, id)]);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it("polls once per read, measures the result and keeps it private", async () => {
     const result = await jpeg(300, 400, { r: 15, g: 91, b: 94 });
     const provider = fakeLive({ check: succeedWith(result) });
@@ -298,6 +423,36 @@ describe("a live try-on from start to done", () => {
 });
 
 describe("live limits", () => {
+  it("retains a daily take if the paid create succeeded but attaching its ticket failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const store = createMemoryStore();
+    const clock = fakeClock();
+    const fake = fakeClothsy(clock);
+    const ledger = createLedger(store.records, { budget: 1, now: clock.now });
+    vi.spyOn(ledger, "attachTryOn").mockRejectedValueOnce(new Error("write failed"));
+    const liveProvider = createLiveProvider({
+      ...fake.wiring, client: fake.wiring.makeClient(FAKE_KEY), ledger,
+      blobs: createPrivateBlobs(store, ledger).blobs, now: clock.now,
+    });
+    const app = createApp({ store, env: ON, now: clock.now, liveProvider });
+    const res = await send(app, form());
+    expect(res.status).toBe(500);
+    expect(fake.charged).toBe(1);
+    expect((await status(app)).leftToday).toBe(9);
+    expect((await errorOf(res)).message).toBe("Something went wrong on our side.");
+  });
+
+  it("does not refund a late uncharged failure against tomorrow's allowance", async () => {
+    const clock = { at: START };
+    const app = makeApp(fakeLive({ start: async () => {
+      clock.at += 24 * 3_600_000;
+      await app.limits.liveDaily.take();
+      return finished({ status: "failed", failure: { ...FAILURES.budgetBlocked, creditSpent: false } });
+    } }), ON, clock);
+    await started(app);
+    expect((await status(app)).leftToday).toBe(9);
+  });
+
   it("allows 3 per client per day, telling clients apart only behind a trusted proxy", async () => {
     const app = makeApp(fakeLive(), { ...ON, TRUST_PROXY: "yes" });
     const from = (ip: string) => ({ "x-forwarded-for": `${ip}, 10.0.0.1` });
@@ -345,7 +500,7 @@ describe("the key never leaks", () => {
     expect(text).not.toContain(KEY);
     expect(await app.store.records.list("live-tries")).toEqual([]);
     expect(await app.store.blobs.get(throwing.starts[0]!.person.hash)).toBeNull();
-    expect((await status(app)).leftToday).toBe(10);
+    expect((await status(app)).leftToday).toBe(9);
 
     const polling = makeApp(fakeLive({ check: async () => { throw new TypeError(`bad header Authorization: Bearer ${KEY}`); } }));
     const tried = await started(polling);

@@ -197,6 +197,22 @@ describe("settle", () => {
 });
 
 describe("refund", () => {
+  it("keeps a joined reservation until the attached try-on is confirmed failed", async () => {
+    const { records } = createMemoryStore();
+    const a = ledgerOn(records, 1);
+    const b = ledgerOn(records, 1);
+    await a.reserve("shared", "demo");
+    expect((await b.reserve("shared", "demo")).status).toBe("existing");
+    for (const worker of [a, b]) {
+      expect((await worker.refund("shared", { attempt: 1, tryOnId: null })).status).toBe("kept");
+      expect((await worker.reserve("other", "demo")).status).toBe("blocked");
+    }
+    await b.attachTryOn("shared", { attempt: 1, tryOnId: "job" });
+    expect((await b.refund("shared", { attempt: 1, tryOnId: "job" })).status).toBe("refunded");
+    expect((await a.reserve("shared", "demo")).status).toBe("fresh");
+    expect((await a.refund("shared", { attempt: 2, tryOnId: null })).status).toBe("refunded");
+  });
+
   it("frees the attempt it names when no try-on is attached, and refunding twice is fine", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");

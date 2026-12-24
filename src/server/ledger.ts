@@ -46,6 +46,7 @@ const EntrySchema = z.object({
   state: z.enum(["reserved", "spent", "refunded", "discarded"]),
   tryOnId: z.string().min(1).nullable(),
   result: ResultSchema.nullable(),
+  joined: z.literal(true).exactOptional(),
   // Absent on ledgers written before discarding existed, and on keys that never had a picture deleted.
   retired: z.array(RetiredSchema).exactOptional(),
   createdAt: z.string(),
@@ -122,7 +123,11 @@ export function createLedger(records: RecordStore, options: { budget: number; no
       const key = KeySchema.parse(rawKey);
       const purpose = EntrySchema.shape.purpose.parse(rawPurpose);
       return change(key, (file, entry, at): Reservation => {
-        if (entry && entry.state !== "refunded" && entry.state !== "discarded") return { status: "existing", entry: copy(entry) };
+        if (entry && entry.state !== "refunded" && entry.state !== "discarded") {
+          // Remember the join before a second create can leave this process.
+          if (entry.state === "reserved" && entry.tryOnId === null) entry.joined = true;
+          return { status: "existing", entry: copy(entry) };
+        }
 
         // A discarded attempt is already counted in used, and stays counted once it moves to retired.
         const used = usedPurposes(file.entries);
@@ -136,6 +141,7 @@ export function createLedger(records: RecordStore, options: { budget: number; no
             entry.retired = [...(entry.retired ?? []), { attempt: entry.attempt, purpose: entry.purpose, tryOnId: entry.tryOnId }];
           }
           if (entry.tryOnId !== null) entry.attempt += 1;
+          delete entry.joined;
           entry.purpose = purpose;
           entry.state = "reserved";
           entry.tryOnId = null;
@@ -202,6 +208,8 @@ export function createLedger(records: RecordStore, options: { budget: number; no
         const entry = mustExist(found, key);
         if (entry.attempt !== target.attempt) return { status: "kept", entry: copy(entry) };
         if (entry.state === "refunded") return { status: "refunded", entry: copy(entry) };
+        // One worker's rejection does not rule out another worker's pending charge.
+        if (entry.joined && target.tryOnId === null) return { status: "kept", entry: copy(entry) };
         // A spent entry, or a try-on attached by another worker after the caller looked, means a
         // create went out and may be paid. Refunding now would let the next start buy it twice.
         if (entry.state !== "reserved" || entry.tryOnId !== target.tryOnId) return { status: "kept", entry: copy(entry) };

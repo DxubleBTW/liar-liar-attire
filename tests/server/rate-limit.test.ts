@@ -98,8 +98,8 @@ describe("createDailyCap", () => {
     const now = day("2026-12-24T12:00:00Z");
     await createDailyCap(records, { name: "uploads", limit: 3, now }).take();
     await createDailyCap(records, { name: "uploads", limit: 3, now }).take();
-    expect(await createDailyCap(records, { name: "uploads", limit: 3, now }).take()).toEqual({ ok: true, left: 0 });
-    expect(await createDailyCap(records, { name: "other", limit: 3, now }).take()).toEqual({ ok: true, left: 2 });
+    expect(await createDailyCap(records, { name: "uploads", limit: 3, now }).take()).toEqual({ ok: true, left: 0, day: "2026-12-24" });
+    expect(await createDailyCap(records, { name: "other", limit: 3, now }).take()).toEqual({ ok: true, left: 2, day: "2026-12-24" });
   });
 
   it("starts again at midnight UTC", async () => {
@@ -107,23 +107,35 @@ describe("createDailyCap", () => {
     let iso = "2026-12-24T23:59:59.999Z";
     const cap = createDailyCap(records, { name: "uploads", limit: 1, now: () => new Date(iso) });
     expect((await cap.take()).ok).toBe(true);
-    expect(await cap.take()).toEqual({ ok: false, left: 0 });
+    expect(await cap.take()).toEqual({ ok: false, left: 0, day: "2026-12-24" });
     iso = "2026-12-25T00:00:00.000Z";
-    expect(await cap.take()).toEqual({ ok: true, left: 0 });
+    expect(await cap.take()).toEqual({ ok: true, left: 0, day: "2026-12-25" });
+  });
+
+  it("does not apply a delayed refund to a new UTC day", async () => {
+    const { records } = createMemoryStore();
+    let iso = "2026-12-24T23:59:59.999Z";
+    const cap = createDailyCap(records, { name: "uploads", limit: 1, now: () => new Date(iso) });
+    const yesterday = await cap.take();
+    iso = "2026-12-25T00:00:00.000Z";
+    expect((await cap.take()).ok).toBe(true);
+    await cap.giveBack(yesterday.day);
+    expect((await cap.take()).ok).toBe(false);
   });
 
   it("giveBack returns one take and never goes below zero", async () => {
     const { records } = createMemoryStore();
     const cap = createDailyCap(records, { name: "uploads", limit: 2, now: day("2026-12-24T12:00:00Z") });
-    await cap.giveBack();
-    await cap.giveBack();
-    expect(await cap.take()).toEqual({ ok: true, left: 1 });
-    expect(await cap.take()).toEqual({ ok: true, left: 0 });
+    const today = "2026-12-24";
+    await cap.giveBack(today);
+    await cap.giveBack(today);
+    expect(await cap.take()).toEqual({ ok: true, left: 1, day: today });
+    expect(await cap.take()).toEqual({ ok: true, left: 0, day: today });
     expect((await cap.take()).ok).toBe(false);
-    await cap.giveBack();
-    expect(await cap.take()).toEqual({ ok: true, left: 0 });
-    await Promise.all([cap.giveBack(), cap.giveBack(), cap.giveBack(), cap.giveBack()]);
-    expect(await cap.take()).toEqual({ ok: true, left: 1 });
+    await cap.giveBack(today);
+    expect(await cap.take()).toEqual({ ok: true, left: 0, day: today });
+    await Promise.all([cap.giveBack(today), cap.giveBack(today), cap.giveBack(today), cap.giveBack(today)]);
+    expect(await cap.take()).toEqual({ ok: true, left: 1, day: today });
   });
 
   it("rejects bad names and limits, and refuses a damaged record", async () => {

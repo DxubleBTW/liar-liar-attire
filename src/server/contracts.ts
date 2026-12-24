@@ -88,6 +88,8 @@ export type LedgerEntry = {
    */
   state: "reserved" | "spent" | "refunded" | "discarded";
   tryOnId: string | null;
+  /** Another worker might already have sent this attempt's create. */
+  joined?: true;
   /** Saved result, once we have it. A repeat of the same key returns this and pays nothing. */
   result: { image: ContentHash; mime: "image/jpeg" | "image/png"; capturedAt: string; latencyMs: number } | null;
   /** Earlier paid attempts of this key whose pictures were discarded. Each still counts against the budget. */
@@ -135,7 +137,7 @@ export interface CreditLedger {
   settle(key: string, result: NonNullable<LedgerEntry["result"]>): Promise<void>;
   /**
    * Frees a reserved attempt only while the entry is still on target.attempt and holds exactly
-   * target.tryOnId, both checked in the same atomic update. Throws only for an unknown key.
+   * target.tryOnId. A joined attempt needs a confirmed failed try-on before it can be freed.
    */
   refund(key: string, target: RefundTarget): Promise<Refund>;
   /**

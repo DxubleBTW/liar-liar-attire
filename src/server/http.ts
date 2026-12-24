@@ -12,7 +12,7 @@ export type ErrorCode = ApiError["error"]["code"];
 export const MAX_JSON_BYTES = 64 * 1024;
 
 export const MESSAGES = {
-  server: "Something went wrong on our side. Nothing was charged for this step.",
+  server: "Something went wrong on our side.",
   badRequest: "Some details in this request are missing or not right. Please check them and try again.",
   wrongOrigin: "This request did not come from this app's own pages, so it was not run.",
   tooLarge: "This request is too large.",

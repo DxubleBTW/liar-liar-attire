@@ -5,6 +5,7 @@
 import type { FetchLike } from "clothsy-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { idempotencyKey } from "@/server/contracts";
+import { createClothsyClient } from "@/server/providers/live";
 import { requestKey } from "@/server/providers/request-key";
 import { createMemoryStore, sha256Hex } from "@/server/store/memory-store";
 import { SAMPLE_PNG, startClothsySimulator, type ClothsySimulator } from "../../support/clothsy-simulator";
@@ -21,6 +22,42 @@ afterEach(async () => {
 const KEY = requestKey(makeRequest());
 
 describe("live provider: paying once", () => {
+  it("conservatively keeps the credit if an injected client hid its first paid response behind retries", async () => {
+    let creates = 0;
+    const fetch: FetchLike = async (input, init) => {
+      if (!String(input instanceof Request ? input.url : input).endsWith("/tryons")) return globalThis.fetch(input, init);
+      if (++creates === 1) {
+        const paid = await globalThis.fetch(input, init);
+        await paid.text();
+        throw new Error("lost reply");
+      }
+      return Response.json({ error: "busy", code: "RATE_LIMITED" }, { status: 429, headers: { "retry-after": "0" } });
+    };
+    const { provider, ledger } = makeHarness(sim, { budget: 1, client: { maxRetries: 2, retryDelayMs: 0, fetch } });
+    expect(failureOf(await provider.start(makeRequest()))).toMatchObject({ kind: "rate-limited", creditSpent: true });
+    expect(creates).toBe(3);
+    expect(sim.credits).toBe(99);
+    expect((await ledger.summary()).used).toBe(1);
+    expect(failureOf(await provider.start(makeRequest({ repeat: 2 }))).kind).toBe("budget-blocked");
+  });
+
+  it("does not let SDK retries hide a charge behind a later 429", async () => {
+    const { maxRetries } = createClothsyClient(sim.apiKey);
+    sim.setScenario({ dropConnectionOnce: true });
+    const { provider, ledger } = makeHarness(sim, { budget: 1, client: { maxRetries } });
+    expect(failureOf(await provider.start(makeRequest())).creditSpent).toBe(true);
+    expect(requestsTo(sim, "/tryons")).toHaveLength(1);
+    expect(sim.credits).toBe(99);
+    sim.setScenario({ nextFailures: ["RATE_LIMITED"] });
+    expect(failureOf(await provider.start(makeRequest()))).toMatchObject({ kind: "rate-limited", creditSpent: true });
+    expect((await ledger.summary()).used).toBe(1);
+    expect(failureOf(await provider.start(makeRequest({ repeat: 2 }))).kind).toBe("budget-blocked");
+    const ticket = ticketOf(await provider.start(makeRequest()));
+    successOf(await checkUntilDone(provider, ticket));
+    expect(requestsTo(sim, "/tryons").map((r) => r.idempotencyKey)).toEqual(Array(3).fill(idempotencyKey(KEY, 1)));
+    expect(sim.credits).toBe(99);
+  });
+
   it("happy path keeps the exact result bytes", async () => {
     const { provider, ledger, blobs, clock } = makeHarness(sim);
     const ticket = ticketOf(await provider.start(makeRequest()));
@@ -189,21 +226,25 @@ describe("live provider: two workers on one ledger", () => {
       return reply;
     };
     const stalled = stalledUploads();
-    const a = makeHarness(sim, { store, client: { fetch: stalled.fetch } });
-    const b = makeHarness(sim, { store, client: { fetch: slowAnswer } });
+    const a = makeHarness(sim, { store, budget: 1, client: { fetch: stalled.fetch } });
+    const b = makeHarness(sim, { store, budget: 1, client: { fetch: slowAnswer } });
 
     const fromA = a.provider.start(makeRequest());
     await stalled.atUpload;
     const fromB = b.provider.start(makeRequest());
     await atCreate;
     stalled.release();
-    expect(await fromA).toMatchObject({ status: "finished", outcome: { status: "failed" } });
+    const failure = failureOf(await fromA);
+    // A different key must not be able to spend the same credit while B's reply is on the way.
+    const c = makeHarness(sim, { store, budget: 1 });
+    const other = await c.provider.start(makeRequest({ repeat: 2 }));
     // Someone tries again before B hears back.
-    const c = makeHarness(sim, { store });
     const job1 = ticketOf(await c.provider.start(makeRequest()));
     release();
 
     expect(ticketOf(await fromB)).toBe(job1);
+    expect(failureOf(other).kind).toBe("budget-blocked");
+    expect(failure.creditSpent).toBe(true);
     expect(sim.tryOnCount).toBe(1);
     expect(sim.credits).toBe(99);
     expect((await c.ledger.summary()).used).toBe(1);

@@ -495,7 +495,7 @@ describe("request guards", () => {
     const res = await advanceAudit(app)(request(`/api/audits/${audit.id}/advance`, { method: "POST" }), params({ id: audit.id }));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: { code: "server", message: MESSAGES.server } });
-    expect(MESSAGES.server).toBe("Something went wrong on our side. Nothing was charged for this step.");
+    expect(MESSAGES.server).toBe("Something went wrong on our side.");
     expect(errors.mock.calls).toEqual([["POST /api/audits/[id]/advance", "RangeError"]]);
   });
 });

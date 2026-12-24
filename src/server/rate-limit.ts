@@ -69,9 +69,9 @@ const CapRecordSchema = z.object({
 type CapRecord = z.infer<typeof CapRecordSchema>;
 
 export interface DailyCap {
-  take(): Promise<{ ok: boolean; left: number }>;
-  /** Returns one take, for work that failed without cost. Never goes below zero. */
-  giveBack(): Promise<void>;
+  take(): Promise<{ ok: boolean; left: number; day: string }>;
+  /** Only return a confirmed uncharged take to its original UTC day. */
+  giveBack(day: string): Promise<void>;
 }
 
 /** A count per UTC day, stored in records under daily-caps/<name>. All changes go through records.update(). */
@@ -91,19 +91,18 @@ export function createDailyCap(records: RecordStore, options: { name: string; li
 
   return {
     async take() {
-      const day = today();
       let granted = false;
       const next = await records.update(COLLECTION, name, (value): CapRecord => {
-        const state = current(value, day);
+        const state = current(value, today());
         granted = state.used < limit;
-        return granted ? { day, used: state.used + 1 } : state;
+        return granted ? { ...state, used: state.used + 1 } : state;
       });
-      return { ok: granted, left: Math.max(0, limit - next.used) };
+      return { ok: granted, left: Math.max(0, limit - next.used), day: next.day };
     },
-    async giveBack() {
-      const day = today();
+    async giveBack(day) {
       await records.update(COLLECTION, name, (value): CapRecord => {
-        const state = current(value, day);
+        const state = current(value, today());
+        if (state.day !== day) return state;
         return { day, used: Math.max(0, state.used - 1) };
       });
     },

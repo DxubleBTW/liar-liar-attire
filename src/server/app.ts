@@ -15,7 +15,7 @@ import { createEngine, type Engine } from "./engine";
 import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
 import { createPhotoSource, type PhotoSource } from "./photos";
-import { createLiveProvider } from "./providers/live";
+import { createClothsyClient, createLiveProvider } from "./providers/live";
 import { createReplayPack, type ReplaySummary } from "./replay-pack";
 import { createReplayProvider } from "./providers/replay";
 import { createSimulatedProvider } from "./providers/simulated";
@@ -152,7 +152,7 @@ export function createApp(options: AppOptions): App {
     : options.liveProvider !== undefined
       ? options.liveProvider
       : createLiveProvider({
-          client: new Clothsy({ apiKey }),
+          client: createClothsyClient(apiKey),
           ledger,
           // Results are stored by the provider itself, so they go through the private blob list.
           blobs: privateBlobs.blobs,

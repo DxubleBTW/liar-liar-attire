@@ -33,7 +33,7 @@ describe("live provider: paying once", () => {
       }
       return Response.json({ error: "busy", code: "RATE_LIMITED" }, { status: 429, headers: { "retry-after": "0" } });
     };
-    const { provider, ledger } = makeHarness(sim, { budget: 1, client: { maxRetries: 2, retryDelayMs: 0, fetch } });
+    const { provider, ledger } = makeHarness(sim, { budget: 1, client: { maxRetries: 2, fetch } });
     expect(failureOf(await provider.start(makeRequest()))).toMatchObject({ kind: "rate-limited", creditSpent: true });
     expect(creates).toBe(3);
     expect(sim.credits).toBe(99);

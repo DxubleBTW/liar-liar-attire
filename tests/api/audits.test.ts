@@ -40,9 +40,12 @@ function makeApp(provider: TryOnProvider | null, store: Store = createMemoryStor
   return createApp({ store, env: {}, provider: () => provider });
 }
 
+/** Cookies by audit id, filled by create() and sent along the way a browser would. A stranger sends an empty one. */
+const jar = new Map<string, string>();
 function request(path: string, init: { method?: string; body?: BodyInit; headers?: Record<string, string> } = {}): Request {
   const { headers = {}, ...rest } = init;
-  return new Request(`http://${HOST}${path}`, { ...rest, headers: { host: HOST, ...headers } });
+  const cookie = headers.cookie ?? jar.get(/^\/api\/audits\/([^/?]+)/.exec(path)?.[1] ?? "") ?? "";
+  return new Request(`http://${HOST}${path}`, { ...rest, headers: { host: HOST, ...headers, cookie } });
 }
 const post = (path: string, body: unknown, headers: Record<string, string> = {}): Request =>
   request(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
@@ -53,7 +56,9 @@ const NEW_AUDIT: NewAuditInput = { name: "Spring check", mode: "simulated", scen
 async function create(app: App, body: unknown = NEW_AUDIT): Promise<Audit> {
   const res = await createAudit(app)(post("/api/audits", body));
   expect(res.status).toBe(201);
-  return AuditReplySchema.parse(await res.json()).audit;
+  const { audit } = AuditReplySchema.parse(await res.json());
+  jar.set(audit.id, res.headers.get("set-cookie")!.split(";")[0]!);
+  return audit;
 }
 
 async function runToEnd(app: App, id: string): Promise<Audit> {

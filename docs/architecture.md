@@ -1,0 +1,80 @@
+# Architecture
+
+Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit puts each product on each person. It also puts a numbered test shirt on the same people, so the app knows exactly what an honest picture should show. Every result is measured, and each product and person pair gets one verdict: "Safe to show", "Show with a warning" or "Check by hand".
+
+## Folders
+
+| Folder | What it does |
+|---|---|
+| `src/app` | Next.js pages, plus the HTTP routes in `src/app/api`. Each route file sets `runtime = "nodejs"` and calls a handler in `src/server/routes`. |
+| `src/server` | Everything that touches the disk or the network. `app.ts` builds the store, engine, live try-ons and limits. `app-instance.ts` keeps one app per process. `engine.ts` runs audits. `ledger.ts` guards paid credits. `live-tries.ts` runs one shopper try-on. `providers/` holds the three try-on sources. `store/` holds the file store and the memory store. `images/prepare.ts` is the only way outside image bytes get in. `net/safe-fetch.ts` downloads result pictures. `clothsy/contract.ts` describes the Clothsy API. |
+| `src/core` | Pure logic with no disk or network. `domain.ts` holds every schema. `detector/` reads the test shirt. `product/` reads a product, using the test shirt on the same person as a ruler. `shirt/` defines the test-shirt designs. `verdict.ts` turns findings into a verdict. `audit.ts` builds the product-by-person matrix, compares two audits and builds export rows. |
+| `src/sim` | The known-lie simulator. It draws mannequins wearing a garment, with or without lies we inject. |
+| `src/catalog` | Halfmoon Supply, a made-up shop with six garments drawn from code. |
+| `src/sample` | Two shipped simulated audits, `sample-first` and `sample-update`, and the scenario that made them. Their pictures are in `public/sample`. |
+| `src/shared/api.ts` | Request and reply schemas that pages and server both import. |
+| `src/ui` | React components, including `TryOnGate` (`try-on-gate.tsx`) for shops. |
+| `src/cli`, `scripts` | Command-line tools. Each `scripts/*.ts` file is an entry point that calls `src/cli`. The paid tools are `first-live-test` and `live-check`. `save-replay` copies a live audit into the replay pack. `check:audit` is a check for a shop's CI. |
+| `eval` | Offline scoring of the detector on simulated pictures from separately written generators. Summaries are in `eval/results`. These numbers describe our checker on simulated pictures. There are no results on real Clothsy pictures yet. |
+| `tests` | Vitest tests. `tests/support/clothsy-simulator.ts` is a local stand-in for the Clothsy API, used only by tests. |
+| `assets/people` | Five fictional AI-generated people, `p1` to `p5`. `sources.json` records the tool, prompt and SHA-256 of each photo. |
+
+## How one check runs
+
+1. `src/ui/new-check.tsx` sends `POST /api/audits`. `createAudit` in `src/server/routes/audits.ts` checks the body and calls `engine.create()`.
+2. `engine.create()` in `src/server/engine.ts` saves the audit with every run queued. Each person gets the test shirt (`blocks`), the plain control shirt when asked for, and each product once per repeat.
+3. While any run is queued or running, `src/ui/audit-view.tsx` sends `POST /api/audits/[id]/advance` 400 ms after each reply. The route lets the engine work for 4 seconds (`ADVANCE_MS`). After that it starts nothing new.
+4. `engine.advance()` gets the provider for the audit's mode from `app.ts`. It checks running tickets first. Then it claims ready runs, one atomic store update each. A product waits until the test shirt on the same person has finished or failed. At most 4 runs are in flight (`IN_FLIGHT`).
+5. For each claimed run, the engine loads the person photo (`photos.ts`) and the garment picture (`garments.ts`), then calls `provider.start()`.
+6. When a picture comes back, the engine stores the bytes unchanged under their SHA-256 and calls `measure()` in `src/server/measure.ts`. A test shirt goes to `readTestShirt()` in `core/detector/read-shirt.ts`. A product goes to `readProduct()` in `core/product/read-product.ts`, with a calibration from the test shirt on the same person. The resulting `Reading` is saved on the run.
+7. Verdicts are not stored. `cell()` in `core/audit.ts` calls `decide()` in `core/verdict.ts` every time an audit is shown, exported, checked by `check:audit` or asked about through `/api/gate`. A human override saved on the audit wins over our verdict.
+
+Live audits follow the same engine steps. They are driven by `src/cli/live-check.ts` instead of the page.
+
+```mermaid
+flowchart TD
+  A["new-check.tsx: POST /api/audits"] --> B["engine.create(): every run queued"]
+  B --> C["audit-view.tsx: POST /api/audits/[id]/advance"]
+  N["cli/live-check.ts, after a typed yes"] --> D
+  C -->|simulated or replay| D["engine.advance(): provider picked by audit.mode"]
+  D --> E["providers/simulated.ts: draws a mannequin, free"]
+  D --> F["providers/replay.ts: reads assets/replay, free"]
+  D --> G["providers/live.ts: ledger first, then Clothsy"]
+  E --> H["store.blobs.put(): bytes kept unchanged"]
+  F --> H
+  G --> H
+  H --> I["measure(): readTestShirt or readProduct"]
+  I --> J["Reading saved on the run"]
+  J -->|runs still waiting| C
+  J --> K["core/audit.ts cell() calls core/verdict.ts decide()"]
+  K --> L["Safe to show, Show with a warning, Check by hand"]
+  L --> M["/api/gate, audit pages, export, check:audit"]
+```
+
+## The three modes
+
+Each audit has one `mode` (`MODES` in `core/domain.ts`). Every finished run records a `source` with its mode.
+
+- **Simulated.** `providers/simulated.ts` draws a drawn mannequin wearing the garment, with the lies that `sample/scenario.ts` asks for. It ignores the person photo bytes, never calls Clothsy and costs nothing. Its latency is our drawing time. Every audit started from the web page is simulated, and so are both sample audits.
+- **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. That folder does not exist yet, so every replay try fails with "We have no saved result for this pair." No route or tool creates a replay audit today.
+- **Live.** `providers/live.ts` calls Clothsy through the `clothsy-ai` SDK. Every paid call needs a ledger reservation first. See `credits.md`.
+
+How they are kept apart:
+
+- `createApp()` in `app.ts` picks the provider from `audit.mode`. For live audits it returns null, so the web engine has no paid provider for audits.
+- `POST /api/audits` accepts only `mode: "simulated"` (`NewAuditSchema`) and only drawn mannequins.
+- `POST /api/audits/[id]/advance` returns a live audit unchanged. Live audits are created and advanced by `live-check`, which shows the cost and waits for a typed "yes".
+- Shopper try-ons (`POST /api/live`) get a live provider only when `LIVE_TRYON_ENABLED` is exactly `yes`, `CLOTHSY_API_KEY` is set and `LIVE_CREDIT_BUDGET` is a whole number. Otherwise the route answers 503.
+- The gate labels simulated pictures "Simulated try-on" and everything else "AI-generated try-on". Exports write the mode out in full (`core/export.ts`), and `check:audit` prints a note on simulated audits.
+
+## Where data is stored
+
+- **`DATA_DIR`, or `./.data` when it is unset** (`getStore()` in `server/store/index.ts`, `createFileStore()` in `server/store/file-store.ts`):
+  - `blobs/<sha256>.jpg|png`: picture bytes, named by their SHA-256.
+  - `records/<collection>/<id>.json`: JSON records. The collections in use are `audits`, `ledger` (one record, `credits`), `live-tries`, `private-blobs` (markers for shopper photos and results) and `daily-caps` (`live-tries`).
+  - `live/first-test/`: the photos, results and `report.html` that `first-live-test` writes.
+- **`assets/replay/`**: `index.json` and `<sha256>.jpg|png`, written by `save-replay`.
+- **`src/sample/data/*.json` and `public/sample/*.jpg`**: the sample audits, built by `scripts/build-sample.ts`.
+- **Process memory only**: the per-client rate limiters, and caches of photos, garment pictures and test-shirt calibrations.
+
+The file store writes to a temp file and renames it into place. `update()` uses an in-process queue and a lock file, so two processes on one folder do not interleave.

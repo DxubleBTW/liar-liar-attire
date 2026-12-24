@@ -1,0 +1,51 @@
+# 0003: Limits and thresholds
+
+## Context
+
+Two kinds of numbers decide what happens. Detector thresholds decide whether a picture changed. App limits decide how much work and spending one client or one installation may cause.
+
+## Choice
+
+**Detector thresholds** live in `src/core/detector/thresholds.ts`, "every number that decides an outcome ... with its reason." The file says: "Change a number, change the version: saved audits keep the version they were judged with." The current `THRESHOLDS_VERSION` is `2026-12-24.5`. Each audit and each reading stores the version it was judged with.
+
+**Product tolerances** live in `PRODUCT_LIMITS` in `src/core/product/read-product.ts`. The file says: "Tolerances for simulated pictures. These have not been validated on live results."
+
+**App limits**, with the reason the code gives:
+
+| Limit | Value | Where | Reason |
+|---|---|---|---|
+| New audits per client | 10 per hour | `app.ts` | Reason not recorded |
+| Advance and retry calls per client | 120 per minute | `app.ts` | Reason not recorded |
+| Shopper live try-ons per client | 3 per 24 hours | `app.ts` | Reason not recorded |
+| Shopper live try-ons per installation | 10 per UTC day | `app.ts` | "for capping spend across the site" (`rate-limit.ts`) |
+| Runs in flight per audit | 4 | `IN_FLIGHT`, `engine.ts` | "Clothsy allows more, but this keeps a mistake small." |
+| Work per advance call | 4 s | `ADVANCE_MS`, `routes/audits.ts` | Short steps, "so a page can drive a long audit with short requests and a closed tab loses nothing" (`engine.ts`). The 4 s value: Reason not recorded |
+| Pending before a temporary timeout | 5 min | `PENDING_LIMIT_MS`, `providers/live.ts` | Reason not recorded |
+| Temporary problems before a run fails | 30 min | `TEMPORARY_LIMIT_MS`, `engine.ts` | The value: Reason not recorded. The comment says a retry after it still works because "Clothsy keeps a finished picture for 24 hours." |
+| A claim counts as stale | 10 min | `STARTING_STALE_MS`, `engine.ts` | "Longer than any start (two uploads and a create, each with SDK retries)." |
+| Poll interval in the tools | 2 s | `POLL_MS`, `cli/first-live-test.ts` | "Clothsy allows 60 polls a minute. One every 2 seconds keeps us well inside that." |
+| Upload size | 12 MB | `MAX_UPLOAD_BYTES`, `images/prepare.ts` | Reason not recorded |
+| Upload pixels | 40,000,000 | `MAX_INPUT_PIXELS` | Reason not recorded |
+| Upload short side, at least | 256 px | `MIN_UPLOAD_SIDE` | Reason not recorded |
+| Upload long side after shrinking | 1600 px | `MAX_UPLOAD_SIDE` | Reason not recorded |
+| Prepared photo size | 4 MB | `MAX_PREPARED_BYTES` | Reason not recorded. It equals `CLOTHSY_LIMITS.maxImageBytes`, but the code does not link the two. |
+| JSON body size | 64 KB | `MAX_JSON_BYTES`, `server/http.ts` | Reason not recorded |
+| Shopper try kept for | 24 hours | `LIVE_TTL_MS`, `live-tries.ts` | Reason not recorded |
+| Result download | 12 MB, 15 s | `safe-fetch.ts` | Reason not recorded |
+| Measuring size | 1536 px | `MEASURE_SIDE`, `measure.ts` | "Bigger pictures cost time and add nothing." |
+| Keys a rate limiter remembers | 10,000 | `MAX_KEYS`, `rate-limit.ts` | Reason not recorded |
+| Gate patience in `TryOnGate` | 5000 ms | `try-on-gate.tsx` | Reason not recorded |
+| Credit plan | 6, 30, 30, 14, 20 | `CREDIT_PLAN`, `contracts.ts` | `first-test` is 6 because `first-live-test` sends 3 designs on 2 people. The other values: Reason not recorded |
+
+## What we gave up
+
+- The product tolerances are tuned on simulated pictures only. There are no real Clothsy results to check them against yet.
+- Per-client limits are kept in memory. They reset on restart, and each process counts on its own.
+- Without `TRUST_PROXY=yes`, every client shares one key and so shares every per-client limit.
+- Changing a threshold means changing the version. Older audits keep their old readings.
+
+## When to change it
+
+- Product tolerances: once real Clothsy results exist in the replay pack and can be measured.
+- Per-client limits: when the app runs as more than one process or instance.
+- The upload limits: when the host's request body limit is lower than 12 MB. See `../deploy-vercel.md`.

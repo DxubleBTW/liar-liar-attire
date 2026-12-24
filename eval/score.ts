@@ -10,9 +10,9 @@ import type { Outcome, Reading } from "@/core/domain";
 import { SHIRT_CHECKS } from "@/core/domain";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import { THRESHOLDS_VERSION } from "@/core/detector/thresholds";
-import { seededRandom } from "@/core/image/raster";
 import { createDesign } from "@/core/shirt/design";
 import { heldOutCases, type HeldOutCase } from "./heldout/generate";
+import { rate, show } from "./rate";
 
 export type CheckName = (typeof SHIRT_CHECKS)[number];
 type TruthTable = Record<CheckName, "ok" | "changed" | "ambiguous">;
@@ -69,35 +69,10 @@ export function scoreCase(c: HeldOutCase): Scored & { reading: Reading } {
 /** What the shop would see for one picture. */
 export type Whole = "caught" | "by-hand" | "passed";
 export const whole = (s: Scored): Whole => {
-  const said = Object.values(s.said);
-  return said.includes("changed") ? "caught" : said.includes("unchecked") ? "by-hand" : "passed";
+  if (Object.values(s.said).includes("changed")) return "caught";
+  // Unreadable small numbers only matter for garments with small print, so they do not hold a picture back alone.
+  return SHIRT_CHECKS.some((k) => k !== "numbers" && s.said[k] === "unchecked") ? "by-hand" : "passed";
 };
-
-export interface Rate { rate: number; low: number; high: number; hits: number; of: number }
-
-/** Share with a 95 percent interval. Pictures of one scene resemble each other, so whole scenes are resampled. */
-export function rate(cases: readonly Scored[], hit: (s: Scored) => boolean): Rate {
-  const scenes = [...Map.groupBy(cases, (c) => c.scene).values()].map((g) => ({ n: g.length, k: g.filter(hit).length }));
-  const of = cases.length;
-  const hits = scenes.reduce((s, g) => s + g.k, 0);
-  if (of === 0) return { rate: 0, low: 0, high: 0, hits: 0, of: 0 };
-  const random = seededRandom(2026);
-  const draws = Array.from({ length: 2000 }, () => {
-    let n = 0;
-    let k = 0;
-    for (let i = 0; i < scenes.length; i++) {
-      const g = scenes[Math.floor(random() * scenes.length)]!;
-      n += g.n;
-      k += g.k;
-    }
-    return k / Math.max(1, n);
-  }).sort((a, b) => a - b);
-  // With no hits (or no misses) resampling shows no spread. The rule of three gives an honest bound, counted in scenes.
-  const three = Math.min(1, 3 / scenes.length);
-  return { rate: hits / of, low: hits === of ? 1 - three : draws[49]!, high: hits === 0 ? three : draws[1949]!, hits, of };
-}
-
-const show = (r: Rate): string => (r.of ? `${(r.rate * 100).toFixed(1)}% (${r.hits}/${r.of}, 95% ${(r.low * 100).toFixed(0)}-${(r.high * 100).toFixed(0)})` : "none");
 
 export function summarize(all: readonly Scored[]) {
   const honest = all.filter((s) => s.fibs.length === 0);

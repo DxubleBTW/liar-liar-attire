@@ -64,17 +64,17 @@ A second AI coding agent wrote two picture generators, A and B, without seeing h
 |---|---|---|---|
 | Test shirt, first run, generator A | 125 of 160 (78%) | 11 of 160 (7%) | 16 of 40 (40%) |
 | Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
-| Test shirt, today, generator B | 168 of 196 (86%) | 25 of 196 (13%) | 1 of 40 (3%) |
+| Test shirt, today, generator B | 177 of 196 (90%) | 13 of 196 (7%) | 1 of 40 (3%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
-| Products, today, generator B | 182 of 197 (92%) | 2 of 197 (1%) | 3 of 40 (8%) |
+| Products, today, generator B | 193 of 200 (97%) | 1 of 200 (1%) | 2 of 40 (5%) |
 
-The rest went to a person. On the set before this one, the shirt checker called 7 of 40 honest pictures a fib. An arm lay across the shirt in all seven, and the checker took pale arms for white fabric. We fixed that. Scores also move with the scenes: the product checker is the same as before, yet it caught 197 of 199 fibs on the last set, with no false alarm. The two product fibs it missed this time both had only the wrong width. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+The rest went to a person. Scores move with the scenes. On the set before this one, the same code catches 168 of 196 shirt fibs and 182 of 197 product fibs, so the better numbers here come from the new scenes and not from a better checker. The one product fib it let through was a top drawn 22% too slim. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
-npx tsx eval/blind.ts shirts 7006 40
-npx tsx eval/blind.ts products 7006 40
+npx tsx eval/blind.ts shirts 7007 40
+npx tsx eval/blind.ts products 7007 40
 ```
 
 ## What the first real try-ons showed
@@ -125,7 +125,7 @@ The other four are new products on the two test photos. The checker called three
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
 - It does not check sleeves, or the shape of a neckline or collar. It does check the color of the neckband.
 - It compares trousers and shoes with the original photo, but a change there only leads to a warning.
-- On the test shirt, it often misses a change that is only in the width (17 of 23 missed), the print surface (10 of 23) or the color (14 of 26). Missing or moved squares give most fibs away.
+- On the test shirt, it often misses a change that is only in the width (15 of 25 missed), the print surface (12 of 27) or the color (12 of 27). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
 - It cannot check a length on a photo that ends above the hem.
 - Results on our photo set may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.

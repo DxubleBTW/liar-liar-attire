@@ -36,18 +36,25 @@ const NEXT: Record<string, string> = {
   logo: "Zoom in on the emblem. If it is wrong or gone, keep showing the product photo.",
 };
 
+const GAP_NEXT: Record<string, string> = {
+  length: "Use a photo that shows the whole garment and run it again, or compare the hem yourself.",
+  silhouette: "Use a photo with a wall that stands out from the clothes, or compare the body with the original photo.",
+};
+
 export interface Evidence {
   /** Readings of this product on this person: one per try, repeats included. */
   product: readonly Reading[];
   /** The test shirt on the same person. */
   shirt: Reading | null;
+  /** How many tries were asked for. A try that failed is missing evidence, not good news. */
+  tries?: number;
 }
 
 export type Gap = { finding: Finding; spokenFor: boolean };
 
 const list = (words: readonly string[]): string => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : (words[0] ?? ""));
 
-export function decide({ product, shirt }: Evidence): Decision {
+export function decide({ product, shirt, tries: asked = product.length }: Evidence): Decision {
   const readings = product.filter((r) => r.findings.length > 0);
   if (readings.length === 0) {
     return { verdict: "check", reason: "There is no preview to judge.", nextStep: "Run this try-on again, or show the product photo.", shopperCaption: null };
@@ -62,11 +69,22 @@ export function decide({ product, shirt }: Evidence): Decision {
     return { verdict: "check", reason: others.length ? `${major[0].headline} The ${list(others)} changed too.` : major[0].headline, nextStep: NEXT[major[0].check] ?? "Compare it with the product photo.", shopperCaption: null };
   }
 
-  const gaps = tries.filter((t) => t.found.every((f) => f.outcome === "unchecked")).map((t): Gap => ({ finding: t.found[0]!, spokenFor: spokenFor(t.check, shirt) }));
+  if (tries.every((t) => t.found.every((f) => f.outcome === "unchecked"))) {
+    return { verdict: "check", reason: `We could not check anything on this preview. ${tries[0]!.found[0]!.because}`, nextStep: "Look at the preview yourself, or show the product photo.", shopperCaption: null };
+  }
+  if (readings.length < asked) {
+    return { verdict: "check", reason: `Only ${readings.length} of ${asked} tries came back, so we cannot say if the result is stable.`, nextStep: "Run the missing try again, or show the product photo.", shopperCaption: null };
+  }
+
+  // One unreadable try is a gap, even when another try of the same pair looked fine.
+  const gaps = tries.flatMap((t) => {
+    const gap = t.found.find((f) => f.outcome === "unchecked");
+    return gap ? [{ finding: gap, spokenFor: spokenFor(t.check, shirt) } satisfies Gap] : [];
+  });
   const open = gaps.filter((g) => !g.spokenFor);
   if (open[0]) {
     const words = list(open.map((g) => WORD[g.finding.check] ?? g.finding.check));
-    return { verdict: "check", reason: `We could not check the ${words}. ${open[0].finding.because}`, nextStep: NEXT[open[0].finding.check] ?? "Look at the preview yourself.", shopperCaption: null };
+    return { verdict: "check", reason: `We could not check the ${words}. ${open[0].finding.because}`, nextStep: GAP_NEXT[open[0].finding.check] ?? NEXT[open[0].finding.check] ?? "Look at the preview yourself.", shopperCaption: null };
   }
 
   const minor = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed")).sort(bySize);

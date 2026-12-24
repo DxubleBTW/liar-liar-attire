@@ -30,7 +30,7 @@ export function cell(audit: Audit, productId: string, personId: string): MatrixC
   const key = cellKey(productId, personId);
   const runs = audit.runs.filter((r) => r.garment.kind === "product" && r.garment.id === productId && r.personId === personId);
   const waiting = runs.length === 0 || runs.some((r) => r.state.status === "queued" || r.state.status === "running");
-  const decision = waiting ? null : decide({ product: readingsOf(runs), shirt: shirtRun(audit, personId)?.state.reading ?? null });
+  const decision = waiting ? null : decide({ product: readingsOf(runs), shirt: shirtRun(audit, personId)?.state.reading ?? null, tries: runs.length });
   const override = audit.overrides[key] ?? null;
   return { key, productId, personId, runs, decision, override, final: override?.verdict ?? decision?.verdict ?? null };
 }

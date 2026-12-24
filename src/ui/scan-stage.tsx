@@ -112,7 +112,7 @@ function Fib({ mark }: { mark: ScanMark & { quad: Quad } }) {
       <path d={path(mark.quad, 3)} fill="#f4430e" fillOpacity={mark.state === "missing" ? 0.16 : 0.08} stroke="#f4430e" strokeWidth="3.4" strokeDasharray={mark.state === "missing" ? "6 4" : undefined} className="ember" />
       <g aria-hidden="true">
         {[-0.3, 0.02, 0.32].map((dx, i) => {
-          const [fx, fy, s] = [c.x + dx * wide, mark.quad[2].y + 2, (i === 1 ? 1.25 : 0.95) * (wide / 34)];
+          const [fx, fy, s] = [c.x + dx * wide, c.y + 4, (i === 1 ? 1.3 : 0.95) * (wide / 34)];
           return (
             <g key={dx} transform={`translate(${fx.toFixed(1)} ${fy.toFixed(1)}) scale(${s.toFixed(2)})`}>
               <path className="flame" d="M0 -34C3 -24 11 -19 11 -9A11 10 0 0 1 -11 -9C-11 -15 -7 -17 -5 -22 -2 -20 -1 -18 0 -15 2 -20 2 -27 0 -34Z" fill={i === 1 ? "#f7a600" : "#f4430e"} />
@@ -121,8 +121,8 @@ function Fib({ mark }: { mark: ScanMark & { quad: Quad } }) {
         })}
       </g>
       <g className="ember">
-        <rect x={c.x - 24} y={c.y - 9} width="48" height="18" fill="#16131c" />
-        <text x={c.x} y={c.y + 4.5} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#fffdf8">{mark.number} {WORD[mark.state]}</text>
+        <rect x={c.x - 26} y={c.y + 2} width="52" height="17" fill="#16131c" />
+        <text x={c.x} y={c.y + 14.8} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#fffdf8">{mark.number} {WORD[mark.state]}</text>
       </g>
     </g>
   );

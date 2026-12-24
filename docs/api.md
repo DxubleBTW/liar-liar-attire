@@ -37,7 +37,7 @@ Body (JSON, `NewAuditSchema`):
 | `personIds` | Simulated: 1 to 5 drawn mannequins (`m1` to `m5`), each once. Replay: 1 to 5 people the replay pack holds, which may include the fictional people `p1` to `p5` |
 | `repeats` | whole number 1 to 3, default 1. For replay, at most the largest saved repeat |
 | `control` | boolean. Default `true` for simulated. For replay the default is `false` and `true` is refused, because the pack has no plain shirt |
-| `baselineId` | an existing audit id (sample or stored), or `null` (default) |
+| `baselineId` | an existing audit id (sample or stored) with the same `mode`, or `null` (default) |
 
 Success: **201** `{ "audit": Audit }`, with a `set-cookie` header that lets this browser change the audit. The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` on https. Every run is queued.
 
@@ -45,7 +45,7 @@ Errors:
 - 403 `bad-request`: wrong origin.
 - 429 `too-many-requests`: more than 10 new audits per client per hour.
 - 413 `too-large`: body over 64 KB.
-- 400 `bad-request`: not JSON, wrong shape, an extra field, or `mode` is not `"simulated"` or `"replay"`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." and "We could not find the earlier audit to compare with." For replay: "Those saved results are not in this installation." when a product or person is not in the pack or there is no pack, "Please pick each person once.", "The saved results hold at most N tries per product and person." and "The saved results have no plain white shirt. Leave it out of this check."
+- 400 `bad-request`: not JSON, wrong shape, an extra field, or `mode` is not `"simulated"` or `"replay"`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." "We could not find the earlier audit to compare with." and "Only checks of the same kind can be compared. A simulated check says nothing about real results." For replay: "Those saved results are not in this installation." when a product or person is not in the pack or there is no pack, "Please pick each person once.", "The saved results hold at most N tries per product and person." and "The saved results have no plain white shirt. Leave it out of this check."
 - 500 `server`.
 
 ### `GET /api/audits/[id]`
@@ -56,11 +56,11 @@ Errors: 400 "That audit address is not valid.", 404 "We could not find that audi
 
 ### `GET /api/audits/[id]/unlock?key=`
 
-Gives one browser the right to change an audit. `live-check` prints this link, because a paid audit does not start in a browser.
+Gives one browser the right to change an audit. `live-check` prints this link, because a paid audit does not start in a browser. The link works once: opening it swaps its key for a new one that only that browser has.
 
 Success: **303** to `/audits/[id]`, with the cookie.
 
-Errors: 400 bad id, 403 `read-only` "This unlock link does not fit this check.", 500.
+Errors: 400 bad id, 403 `read-only` "This unlock link was used already or does not fit this check. Run the same live-check command again for a new one.", 500.
 
 ### `DELETE /api/audits/[id]`
 
@@ -80,11 +80,11 @@ Errors: 403 wrong origin, 429 over 120 calls per client per minute (shared with 
 
 ### `POST /api/audits/[id]/runs/[run]/retry`
 
-Puts one failed run back in the queue when its failure is retryable. A queued or running run is left as it is. A paid run resumes its own try-on with the same Idempotency-Key.
+Puts one failed run back in the queue when its failure is retryable. A queued or running run is left as it is. Runs of a live audit are refused, because another try can cost a credit and only `live-check` shows the price first.
 
 Success: **200** `{ "audit": Audit }`.
 
-Errors: 403 wrong origin, 403 `read-only` without the key, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
+Errors: 403 wrong origin, 403 `read-only` without the key, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "Paid try-ons are tried again from the command line, where the price is shown first." for a live audit, 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
 
 ### `PUT /api/audits/[id]/overrides/[key]`
 
@@ -94,7 +94,7 @@ Body (JSON, `OverrideInputSchema`): `{ "verdict": "safe" | "warn" | "check", "no
 
 Success: **200** `{ "audit": Audit }`.
 
-Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 409 "This preview has not finished, so it cannot be approved yet." for a verdict other than `check`, 404 no such audit, 404 "That product and person are not part of this audit.", 413 body over 64 KB, 400 bad body, 500. No rate limit.
+Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 409 "This preview has not finished or never arrived, so it cannot be approved." for a verdict other than `check`, 404 no such audit, 404 "That product and person are not part of this audit.", 413 body over 64 KB, 400 bad body, 500. No rate limit.
 
 ### `DELETE /api/audits/[id]/overrides/[key]`
 

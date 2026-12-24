@@ -1,12 +1,13 @@
-/** Two fibs from the first real try-ons: a shirt drawn as a skirt, and trousers and shoes repainted. */
+/** Fibs from the first real try-ons: a shirt drawn as a skirt, a top that was never put on, and trousers and shoes repainted. */
 import { describe, expect, it } from "vitest";
 import { getProduct, productRaster } from "@/catalog/products";
+import type { ProductId } from "@/catalog/types";
 import type { CheckId, Finding, Reading } from "@/core/domain";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import { shouldersOf } from "@/core/detector/place";
 import type { Raster } from "@/core/image/raster";
 import { calibrate } from "@/core/product/calibrate";
-import { readProduct } from "@/core/product/read-product";
+import { readProduct, type ProductDrawing } from "@/core/product/read-product";
 import { createDesign, type DesignId } from "@/core/shirt/design";
 import { CALM } from "@/sim/changes";
 import { MANNEQUINS } from "@/sim/people";
@@ -52,6 +53,50 @@ describe("where the shirt sits", () => {
     expect(of(readTestShirt(low, design), "place").outcome).toBe("unchecked");
     expect(of(readTestShirt(image, design), "place").outcome).toBe("unchecked");
     expect(calibrate(low, design, readTestShirt(low, design, before))).toBeNull();
+  });
+});
+
+describe("a product that was never put on", () => {
+  const design = createDesign("blocks");
+  const shirt = worn("blocks");
+  const calibration = calibrate(shirt, design, readTestShirt(shirt, design, before));
+  const drawing = (id: ProductId): ProductDrawing => ({ flat: productRaster(id, 0.5), scale: 0.5, ...pick(id) });
+  const pick = (id: ProductId): Pick<ProductDrawing, "hemY" | "logo" | "stripes"> => {
+    const { hemY, logo, stripes } = getProduct(id);
+    return { hemY, logo, stripes };
+  };
+  const honest = (id: ProductId): Raster => renderGarmentTryOn(body, { raster: productRaster(id, 0.5), scale: 0.5 }, { harmless: CALM, lies: [], seed: 2 }).image;
+  const read = (id: ProductId, image: Raster): Reading => readProduct({ image, before, calibration }, drawing(id));
+  const products: ProductId[] = ["harbor-stripe-tee", "halfmoon-logo-tee", "orchard-check-top"];
+
+  it.each(products)("is caught when the preview of %s still shows the old top", (id) => {
+    const reading = read(id, before);
+    expect(of(reading, "place")).toMatchObject({ outcome: "changed", severity: "major", headline: "The top was not put on." });
+  });
+
+  it.each(products)("is caught when %s is worn as a skirt below the old top", (id) => {
+    const image = honest(id);
+    const place = of(read(id, slipped(image, Math.round(image.height * 0.24), Math.round(image.height * 0.5))), "place");
+    expect(place).toMatchObject({ outcome: "changed", severity: "major" });
+    expect(place.because).toContain("like a skirt");
+  });
+
+  it("says nothing about the color or print of a top that is not there", () => {
+    const reading = read("halfmoon-logo-tee", before);
+    for (const check of ["color", "length", "silhouette", "print", "logo"] as const) expect(of(reading, check), check).toMatchObject({ outcome: "unchecked" });
+    expect(of(reading, "outfit").outcome).toBe("ok");
+  });
+
+  it.each(products)("is no worry for an honest %s", (id) => {
+    expect(of(read(id, honest(id)), "place").outcome).toBe("ok");
+  });
+
+  it("does not blame a new top for looking like the old one", () => {
+    // The same picture went in and came out, and the person already wore this very top.
+    const image = honest("everyday-ochre-tee");
+    const reading = readProduct({ image, before: image, calibration }, drawing("everyday-ochre-tee"));
+    expect(of(reading, "place").outcome).toBe("ok");
+    expect(of(reading, "color").outcome).toBe("ok");
   });
 });
 

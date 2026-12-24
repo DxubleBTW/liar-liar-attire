@@ -1,4 +1,6 @@
 /** The garment pictures we send to a try-on engine, and the drawings we compare its results with. */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import sharp from "sharp";
 import { getProduct, productRaster } from "@/catalog/products";
 import type { GarmentRef } from "@/core/domain";
@@ -33,17 +35,26 @@ const TITLES: Record<string, string> = {
   stripes: "White short-sleeve T-shirt with 13 wide horizontal stripes in different colors",
   plain: "Plain white short-sleeve T-shirt",
 };
-export const titleOf = (garment: GarmentRef): string => (garment.kind === "product" ? getProduct(garment.id).title : (TITLES[garment.id] ?? "White short-sleeve T-shirt"));
+export const titleOf = (garment: GarmentRef): string => (garment.kind === "product" ? getProduct(garment.id).tryOnTitle : (TITLES[garment.id] ?? "White short-sleeve T-shirt"));
 
 const inputs = new Map<string, Promise<ImageInput>>();
-/** The garment on white, as a PNG. The same drawing always gives the same bytes, so its hash identifies it. */
+/**
+ * The picture a shop would send: a photo-like PNG for a product, the flat print on white for a test shirt.
+ * Its hash says which try-ons are already paid for. Product pictures are therefore files (npm run build:garments), not redrawn here.
+ */
 export function garmentInput(garment: GarmentRef): Promise<ImageInput> {
   let input = inputs.get(garment.id);
   if (!input) {
-    input = encodeOnWhite(flat(garment, SEND_SCALE));
+    input = garment.kind === "product" ? readPicture(garment.id) : encodeOnWhite(flat(garment, SEND_SCALE));
     inputs.set(garment.id, input);
+    input.catch(() => inputs.delete(garment.id));
   }
   return input;
+}
+
+async function readPicture(id: string): Promise<ImageInput> {
+  const bytes = new Uint8Array(await readFile(path.join(process.cwd(), "assets", "garments", `${getProduct(id).id}.png`)));
+  return { bytes, mime: "image/png", hash: sha256Hex(bytes) };
 }
 
 async function encodeOnWhite({ width, height, data }: Raster): Promise<ImageInput> {

@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "build:sample": "tsx scripts/build-sample.ts",
+    "build:garments": "tsx scripts/build-garments.ts",
     "first-live-test": "tsx --env-file-if-exists=.env scripts/first-live-test.ts",
     "live-check": "tsx --env-file-if-exists=.env scripts/live-check.ts",
     "save-replay": "tsx --env-file-if-exists=.env scripts/save-replay.ts",

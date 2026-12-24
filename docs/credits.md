@@ -101,7 +101,7 @@ From `CREDIT_PLAN` in `src/server/contracts.ts`:
 
 | Purpose | Credits | Used by |
 |---|---|---|
-| `first-test` | 6 | `first-live-test`: 3 test-shirt designs on 2 fictional people |
+| `first-test` | 6 | `first-live-test`: 3 test-shirt designs on 2 test photos |
 | `calibration` | 30 | `live-check --purpose calibration` |
 | `demo` | 30 | `live-check --purpose demo` |
 | `products` | 14 | `live-check --purpose products` |

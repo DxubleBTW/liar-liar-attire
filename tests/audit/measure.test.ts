@@ -10,7 +10,7 @@ import { sha256Hex } from "@/server/store/memory-store";
 
 const SHIRT: GarmentRef = { kind: "test-shirt", id: "blocks" };
 const TEE: GarmentRef = { kind: "product", id: "halfmoon-logo-tee" };
-const CHECKS: CheckId[] = ["color", "length", "silhouette", "print", "logo", "outfit"];
+const CHECKS: CheckId[] = ["place", "color", "length", "silhouette", "print", "logo", "outfit"];
 
 /** The honest simulator with the same light and seed as the person's photo, like the sample audits. */
 const provider = createSimulatedProvider({ plan: (r) => ({ lies: [], harmless: photoOf(r.personId), seed: seedOf(r.personId) }) });

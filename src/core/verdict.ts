@@ -12,6 +12,7 @@ import type { CheckId, Decision, Finding, Reading, Verdict } from "./domain";
 
 /** Which test-shirt checks speak for which product check, on the same person. */
 export const SPEAKS_FOR: Record<string, readonly CheckId[]> = {
+  place: ["place"],
   color: ["color"],
   length: ["hem"],
   silhouette: ["width"],
@@ -22,9 +23,10 @@ export const SPEAKS_FOR: Record<string, readonly CheckId[]> = {
 /** The one check that looks around the garment, not at it. */
 const AROUND: CheckId = "outfit";
 
-const WORD: Record<string, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
+const WORD: Record<string, string> = { place: "way it is worn", color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
 
 const CAPTION: Record<string, string> = {
+  place: "AI preview. The way it is worn may differ from the real garment.",
   color: "AI preview. The color may look different in person.",
   length: "AI preview. The length may differ from the real garment.",
   silhouette: "AI preview. The shape may differ from the real garment.",
@@ -34,6 +36,7 @@ const CAPTION: Record<string, string> = {
 };
 
 const NEXT: Record<string, string> = {
+  place: "Do not show it. Run it again, or keep showing the product photo.",
   color: "Compare it with the product photo. If the color is off, keep showing the photo.",
   length: "Hold the preview next to the product photo and compare where the hem falls.",
   silhouette: "Compare the body with the original photo. If it was slimmed or widened, do not show it.",
@@ -71,16 +74,20 @@ export function decide({ product, shirt, tries: asked = product.length, expect =
   const tries = checks.map((check) => ({ check, found: readings.flatMap((r) => r.findings.filter((f) => f.check === check)) }));
 
   // What changed on the product itself always comes before what changed around it.
-  const bySize = (a: Finding, b: Finding): number => Number(a.check === AROUND) - Number(b.check === AROUND) || excess(b) - excess(a);
+  // A top that was never put on comes first of all.
+  const turn = (f: Finding): number => (f.check === "place" ? 0 : f.check === AROUND ? 2 : 1);
+  const bySize = (a: Finding, b: Finding): number => turn(a) - turn(b) || excess(b) - excess(a);
   const major = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed" && f.severity === "major")).sort(bySize);
   if (major[0]) {
     const others = [...new Set(major.slice(1).filter((f) => f.check !== major[0]!.check).map((f) => WORD[f.check] ?? f.check))];
     return { verdict: "check", reason: others.length ? `${major[0].headline} The ${list(others)} changed too.` : major[0].headline, nextStep: NEXT[major[0].check] ?? "Compare it with the product photo.", shopperCaption: null };
   }
 
-  // Trousers that stayed the same say nothing about the product.
-  if (tries.every((t) => t.check === AROUND || t.found.every((f) => f.outcome === "unchecked"))) {
-    return { verdict: "check", reason: `We could not check anything on this preview. ${tries[0]!.found[0]!.because}`, nextStep: "Look at the preview yourself, or show the product photo.", shopperCaption: null };
+  // A top that is worn, or trousers that stayed the same, say nothing about the color, cut or print of the product.
+  const seen = tries.filter((t) => t.check !== AROUND && t.check !== "place").flatMap((t) => t.found);
+  if (seen.every((f) => f.outcome === "unchecked")) {
+    const why = [...seen, ...readings.flatMap((r) => r.findings)].find((f) => f.outcome === "unchecked")?.because;
+    return { verdict: "check", reason: ["We could not check anything on this preview.", why].filter(Boolean).join(" "), nextStep: "Look at the preview yourself, or show the product photo.", shopperCaption: null };
   }
   if (readings.length < asked) {
     return { verdict: "check", reason: `Only ${readings.length} of ${asked} tries came back, so we cannot say if the result is stable.`, nextStep: "Run the missing try again, or show the product photo.", shopperCaption: null };
@@ -122,7 +129,7 @@ export function decide({ product, shirt, tries: asked = product.length, expect =
       nextStep: "Show the preview with the caption, or look at it once yourself.", shopperCaption: CAPTION[spoken[0] ?? AROUND] ?? "AI preview. Details may differ from the real garment.",
     };
   }
-  const passed = list(checks.filter((c) => c !== AROUND).map((c) => WORD[c] ?? c));
+  const passed = list(checks.filter((c) => c !== AROUND && c !== "place").map((c) => WORD[c] ?? c));
   return { verdict: "safe", reason: `The ${passed} match the real product.`, nextStep: "Show it. We will tell you if a recheck finds a change.", shopperCaption: null };
 }
 

@@ -16,7 +16,7 @@ Where the store is chosen:
 - The web app: `getStore()` in `src/server/store/index.ts`.
 - The tools call `createFileStore()` directly: `src/cli/live-session.ts`, `src/cli/save-replay.ts` and `src/cli/check.ts`. They must use the same new store, or live audits made by `live-check` will not reach the web app and the tools will keep a separate ledger.
 
-The sample pages read only shipped files: the sample audits in `src/sample/data`, their pictures in `public/sample`, the fictional people in `assets/people`, and the mannequins drawn in code. `next.config.ts` adds `assets/people/*.jpg` to the server bundle through `outputFileTracingIncludes`.
+The sample pages read only shipped files: the sample audits in `src/sample/data`, their pictures in `public/sample`, the test photos in `assets/people`, and the mannequins drawn in code. `next.config.ts` adds `assets/people/*.jpg` and the garment pictures in `assets/garments` to the server bundle through `outputFileTracingIncludes`.
 
 The replay pack in `assets/replay` is read at run time too, but it is not in `outputFileTracingIncludes`. The folder does not exist yet. Once it does, it must be added there, or move it into the new store.
 

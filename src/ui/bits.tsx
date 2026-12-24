@@ -32,7 +32,8 @@ export const CHECK_NAME: Record<Finding["check"], string> = {
 };
 
 const amount = (f: Finding): string | null => {
-  if (f.measured === null || f.outcome === "unchecked") return null;
+  // Where a garment sits is told in words. "100% off" would sound like a sale.
+  if (f.measured === null || f.outcome === "unchecked" || f.check === "place") return null;
   const n = Math.abs(f.measured);
   if (f.unit === "percent") return `${n.toFixed(1)}% off, limit ${f.tolerance ?? 0}%`;
   if (f.unit === "delta-e") return `Color distance ${n.toFixed(1)}, limit ${f.tolerance ?? 0}`;

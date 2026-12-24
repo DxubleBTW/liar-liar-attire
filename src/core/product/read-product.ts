@@ -14,6 +14,7 @@ import { STEP, drawnSheet, dyeDistance, dyesOf, labAt, labsOf, middle, wornSheet
 import { bestMatch, bestShape, contrast, type Match, type Window } from "./match";
 import { judgeOutfit } from "./outfit";
 import { trousersOf, walkToHem, widthAt, type HemWalk } from "./outline";
+import { judgeWorn } from "./worn";
 
 /** Tolerances for simulated pictures. These have not been validated on live results. */
 export const PRODUCT_LIMITS = {
@@ -78,8 +79,9 @@ export interface ProductPictures {
   calibration: Calibration | null;
 }
 
-const UNIT: Record<string, Finding["unit"]> = { color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio", outfit: "percent" };
+const UNIT: Record<string, Finding["unit"]> = { place: "percent", color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio", outfit: "percent" };
 const CANNOT: Record<string, string> = {
+  place: "We could not check if the top was put on.",
   color: "We could not check the color.",
   length: "We could not check the length.",
   silhouette: "We could not check the outline.",
@@ -109,7 +111,7 @@ export function readProduct(pictures: ProductPictures, drawing: ProductDrawing):
 }
 
 function judge({ image, before, calibration: cal }: ProductPictures, drawing: ProductDrawing): Finding[] {
-  const wanted: CheckId[] = ["color", "length", "silhouette", "print", ...(drawing.logo ? (["logo"] as const) : []), "outfit"];
+  const wanted: CheckId[] = ["place", "color", "length", "silhouette", "print", ...(drawing.logo ? (["logo"] as const) : []), "outfit"];
   if (!cal) return wanted.map((c) => unchecked(c, "There is no test shirt we can trust for this person, so we have no ruler and no color card."));
   if (Math.abs(cal.image.width / cal.image.height - image.width / image.height) > 0.01) return wanted.map((c) => unchecked(c, "This picture has a different shape than the test-shirt picture, so the ruler does not fit."));
 
@@ -118,6 +120,11 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
     return wanted.map(c => unchecked(c, "The pictures do not line up with the original photo, so we cannot compare the garment."));
   }
   if (cal.bent.shape || compressed(before, cal)) return wanted.map(c => unchecked(c, "The test shirt changed shape, so we cannot use it as a ruler."));
+  const place = finding("place", judgeWorn(image, before, cal, drawing));
+  if (place.outcome === "changed") {
+    const nothing = wanted.filter((c) => c !== "place" && c !== "outfit").map((c) => unchecked(c, "The top was not put on, so there is nothing to compare."));
+    return [place, ...nothing, finding("outfit", judgeOutfit(image, before, cal, drawing.hemY))];
+  }
   const box = { left: cal.span.left, right: cal.span.right, top: 300, bottom: drawing.hemY - 16 };
   const drawn = drawnSheet(drawing.flat, drawing.scale, box);
   const worn = wornSheet(image, cal, box);
@@ -138,6 +145,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const sheets = stretch === 1 ? [drawn] : [drawn, drawnSheet(drawing.flat, drawing.scale, box, stretch)];
   const color = judgeColor(cal, drawn, worn, recipe, shift);
   const findings = [
+    place,
     color,
     length,
     judgeOutline(image, before, cal, palette, drawing),

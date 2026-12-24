@@ -18,9 +18,9 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
-  // Photos and saved Clothsy results are read from disk at run time, so the server bundle must carry them.
+  // Photos, garment pictures and saved Clothsy results are read from disk at run time, so the server bundle must carry them.
   outputFileTracingIncludes: {
-    "/api/**": ["./assets/people/*.jpg", "./assets/replay/**"],
+    "/api/**": ["./assets/people/*.jpg", "./assets/garments/*.png", "./assets/replay/**"],
     "/audits/**": ["./assets/replay/**"],
   },
   serverExternalPackages: ["sharp"],

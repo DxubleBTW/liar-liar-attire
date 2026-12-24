@@ -301,7 +301,7 @@ describe("the gate", () => {
       check: "color", outcome, severity, headline: "The color is off.", because: "Measured on the chest.", measured: 2, expected: 0, tolerance: 3,
       unit: "delta-e", confidence: 0.9, marks: [], regions: [],
     });
-    const reading = (f: Finding): Reading => ({ kind: "product", thresholdsVersion: "test", imageWidth: 96, imageHeight: 144, findings: [f, ...(["length", "silhouette", "print", "logo", "outfit"] as const).map((check) => ({ ...finding("ok", "none"), check }))], marks: [], measuredInMs: 1 });
+    const reading = (f: Finding): Reading => ({ kind: "product", thresholdsVersion: "test", imageWidth: 96, imageHeight: 144, findings: [f, ...(["place", "length", "silhouette", "print", "logo", "outfit"] as const).map((check) => ({ ...finding("ok", "none"), check }))], marks: [], measuredInMs: 1 });
     /** An audit whose only product run is done with the given finding. Written straight to the store. */
     const auditWith = async (f: Finding): Promise<Audit> => {
       const created = await create(app, { ...NEW_AUDIT, control: false });

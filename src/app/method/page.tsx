@@ -4,6 +4,7 @@ import { PLACE_TOLERANCE } from "@/core/detector/place";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "@/core/detector/thresholds";
 import type { CheckId } from "@/core/domain";
 import { OUTFIT_TOLERANCE } from "@/core/product/outfit";
+import { OLD_TOP_TOLERANCE } from "@/core/product/worn";
 import { PRODUCT_LIMITS as P } from "@/core/product/read-product";
 import { CHECK_NAME, VerdictTag } from "@/ui/bits";
 import { percent, RUNS, type Run } from "@/ui/results";
@@ -23,6 +24,7 @@ const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: strin
   { check: "place", looks: "Is it worn as a shirt?", limit: `${PLACE_TOLERANCE}% of its length too low`, why: "A perfect print can still be drawn as a skirt." },
 ];
 const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
+  { check: "place", looks: "Was the top put on at all? An engine can leave the old one on, or hang the new one from the waist", limit: `Old top on ${OLD_TOP_TOLERANCE}% of the chest. The other checks only run after this one` },
   { check: "color", looks: "The fabric against your product drawing, with this person's light removed", limit: `Color distance ${P.color}` },
   { check: "print", looks: "Stripes, checks and repeats, tile by tile, with the garment laid flat again", limit: `${pct(P.tilesAgree)} of tiles must match` },
   { check: "logo", looks: "The emblem, at the place it should be", limit: `Match of ${P.logoFit} on a scale of -1 to 1` },

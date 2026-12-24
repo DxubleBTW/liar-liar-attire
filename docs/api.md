@@ -34,7 +34,7 @@ Body (JSON, `NewAuditSchema`):
 | `mode` | `"simulated"` or `"replay"` |
 | `scenario` | `"first"` or `"update"`. Required for simulated. Not allowed for replay |
 | `productIds` | 1 to 6 ids from the catalog, each once. For replay, only products the replay pack holds |
-| `personIds` | Simulated: 1 to 5 drawn mannequins (`m1` to `m5`), each once. Replay: 1 to 5 people the replay pack holds, which may include the fictional people `p1` to `p5` |
+| `personIds` | Simulated: 1 to 5 drawn mannequins (`m1` to `m5`), each once. Replay: 1 to 5 people the replay pack holds, which may include the test photos `p1` to `p5` |
 | `repeats` | whole number 1 to 3, default 1. For replay, at most the largest saved repeat |
 | `control` | boolean. Default `true` for simulated. For replay the default is `false` and `true` is refused, because the pack has no plain shirt |
 | `baselineId` | an existing audit id (sample or stored) with the same `mode`, or `null` (default) |
@@ -126,7 +126,7 @@ Errors: 400 "That picture address is not valid.", 404 "We could not find that pi
 
 ### `GET /api/people/[id]/photo`
 
-The start photo for a drawn mannequin (`m1` to `m5`, drawn in code) or a fictional person (`p1` to `p5`, from `assets/people`).
+The start photo for a drawn mannequin (`m1` to `m5`, drawn in code) or a test photo (`p1` to `p5`, from `assets/people`).
 
 Success: **200** `image/jpeg`, `cache-control: public, max-age=86400`.
 

@@ -17,7 +17,8 @@ Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit pu
 | `src/cli`, `scripts` | Command-line tools. Each `scripts/*.ts` file is an entry point that calls `src/cli`. The paid tools are `first-live-test` and `live-check`. `save-replay` copies a live audit into the replay pack. `check:audit` is a check for a shop's CI. |
 | `eval` | Offline scoring of the detector on simulated pictures from separately written generators. Summaries are in `eval/results`. These numbers describe our checker on simulated pictures. The first real Clothsy pictures are described in the README. |
 | `tests` | Vitest tests. `tests/support/clothsy-simulator.ts` is a local stand-in for the Clothsy API, used only by tests. |
-| `assets/people` | Five fictional AI-generated people, `p1` to `p5`. `sources.json` records the tool, prompt and SHA-256 of each photo. |
+| `assets/people` | Five test photos, `p1` to `p5`. `sources.json` records the source and SHA-256 of each photo. |
+| `assets/garments` | The product pictures we send to a try-on engine. `npm run build:garments` draws them from the same shapes the checker compares with, and adds folds and shade. A changed file has a new hash, so its try-ons are bought again. |
 
 ## How one check runs
 

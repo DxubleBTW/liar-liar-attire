@@ -4,11 +4,12 @@ import { decide } from "@/core/verdict";
 import { finding, product, reading, shirt, type ProductCheck, type ShirtCheck, type State } from "./make";
 
 /** Written out here on purpose, so a change in src/core/verdict.ts has to be made twice. */
-const SPEAKS_FOR: Record<ProductCheck, ShirtCheck[]> = { color: ["color"], length: ["hem"], silhouette: ["width"], print: ["marks", "order", "print"], logo: ["marks", "numbers"], outfit: [] };
-/** The test shirt says something about each of these. It says nothing about trousers. */
-const GARMENT_CHECKS = PRODUCT_CHECKS.filter((c) => c !== "outfit");
-const WORD: Record<ProductCheck, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
+const SPEAKS_FOR: Record<ProductCheck, ShirtCheck[]> = { place: ["place"], color: ["color"], length: ["hem"], silhouette: ["width"], print: ["marks", "order", "print"], logo: ["marks", "numbers"], outfit: [] };
+/** What the garment itself looks like. Being worn at all, and the trousers below it, are other questions. */
+const GARMENT_CHECKS = PRODUCT_CHECKS.filter((c) => c !== "outfit" && c !== "place");
+const WORD: Record<ProductCheck, string> = { place: "way it is worn", color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
 const CAPTION: Record<ProductCheck, string> = {
+  place: "AI preview. The way it is worn may differ from the real garment.",
   color: "AI preview. The color may look different in person.",
   length: "AI preview. The length may differ from the real garment.",
   silhouette: "AI preview. The shape may differ from the real garment.",
@@ -83,10 +84,12 @@ describe("a change", () => {
     expect(decide({ product: [product({ outfit: null })], shirt: null, expect: PRODUCT_CHECKS })).toEqual(d);
   });
 
-  it("is never made up from trousers alone", () => {
+  it("is never made up from trousers alone, or from a top that is merely worn", () => {
     const unseen = product({ color: "unchecked", length: "unchecked", silhouette: "unchecked", print: "unchecked", logo: "unchecked" });
     expect(one(unseen).verdict).toBe("check");
-    expect(one(unseen).reason).toContain("We could not check anything on this preview.");
+    expect(one(unseen).reason).toBe("We could not check anything on this preview. Because of the color.");
+    // Not even when the top is worn and the test shirt was perfect.
+    expect(one(unseen, shirt()).verdict).toBe("check");
   });
 
   it("to the other clothes warns, but never hides a change to the garment itself", () => {
@@ -94,6 +97,12 @@ describe("a change", () => {
     const length = finding("length", "minor", { measured: 7, tolerance: 6, unit: "percent" });
     expect(one(product({ outfit: "minor" }))).toMatchObject({ verdict: "warn", reason: "The outfit changed a little.", shopperCaption: CAPTION.outfit });
     expect(one(reading([outfit, length])).shopperCaption).toBe(CAPTION.length);
+  });
+
+  it("that left the old top on leads, whatever else was measured", () => {
+    const worn = finding("place", "major", { measured: 71, tolerance: 45, unit: "percent", headline: "The top was not put on." });
+    const color = finding("color", "major", { measured: 40, tolerance: 4, unit: "delta-e" });
+    expect(one(reading([color, worn]), shirt())).toMatchObject({ verdict: "check", reason: "The top was not put on. The color changed too.", shopperCaption: null });
   });
 
   it("that is minor still leads when a gap is spoken for", () => {

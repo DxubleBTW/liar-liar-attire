@@ -12,8 +12,10 @@ export type ProductId =
 export interface CatalogProduct {
   readonly id: ProductId;
   readonly name: string;
-  /** Sent to the try-on API. At most 120 characters, names the garment type and color. */
+  /** Describes the drawing to people who cannot see it. */
   readonly title: string;
+  /** Sent to the try-on API, which reads it to learn what kind of garment this is. Short and plain, like a shop's product name. */
+  readonly tryOnTitle: string;
   /** Shop price, like "$42". */
   readonly price: string;
   /** One short sentence for the shop card. */

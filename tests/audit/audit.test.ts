@@ -118,6 +118,7 @@ describe("verdictCounts and tally", () => {
       ],
     });
     expect(tally(a, "product")).toEqual([
+      { check: "place", changed: 0, unchecked: 0, ok: 2 },
       { check: "color", changed: 1, unchecked: 0, ok: 1 },
       { check: "length", changed: 0, unchecked: 1, ok: 1 },
       { check: "silhouette", changed: 0, unchecked: 0, ok: 2 },

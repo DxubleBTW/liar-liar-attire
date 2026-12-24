@@ -10,7 +10,7 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought our first six Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought our first twelve Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -77,7 +77,9 @@ npx tsx eval/blind.ts products 7003 40
 
 ## What the first real try-ons showed
 
-We put three test-shirt designs on two people through the Clothsy API. Each try-on took 15 to 20 seconds. Six pictures are far too few for a score, so read these as examples:
+Twelve pictures are far too few for a score, so read these as examples. Each try-on took 15 to 23 seconds.
+
+**Six test shirts.** We put three test-shirt designs on two test photos through the Clothsy API:
 
 - The big-block shirt kept all 28 squares in the right place on both people.
 - Some of the small numbers changed. A 2 came back as an 8 and a 16 as a 12.
@@ -85,6 +87,10 @@ We put three test-shirt designs on two people through the Clothsy API. Each try-
 - The trousers and shoes changed in all six pictures, although we only asked for a new top.
 
 Our checker missed the last three at first. It now reads each digit, checks that the shirt sits on the shoulders, and compares the rest of the outfit with the original photo. We tuned it on these six pictures, so catching them now proves nothing by itself.
+
+**Six products.** Then we put three sample products on the same two test photos. The top was not put on in any of the six. The chest still showed the old top, and in four pictures the new one hung below it like a skirt. The checker held back five of the six, but for the wrong reasons, such as a changed color, and it let one through with a warning. It now asks first whether the top was put on at all, and it holds back all six for that reason. We tuned that check on these pictures too.
+
+We may have caused this ourselves. Clothsy asks for a product photo, and we had sent flat drawings with long titles. The app now sends pictures that look like shop photos, with short product names. We have not tried those on Clothsy yet.
 
 ## What it cannot see
 
@@ -153,7 +159,6 @@ The same answer is available as JSON from `GET /api/gate`. The [API reference](d
 
 - Anyone who has the address of a check can read it. Only the browser that started the check can change a decision or delete it. `live-check` prints a link that gives one browser that right.
 - The sample uses five drawn mannequins.
-- The five portraits in `assets/people` show adults who do not exist. `assets/people/sources.json` records the tool, date, prompt and terms for each one. To replace a portrait, change the file and its entry.
 - The **Try one photo** page accepts a photo only after the visitor confirms that they are an adult and agrees. It removes location data, explains what happens to the photo and offers a delete button.
 
 ## Work on the code
@@ -176,4 +181,4 @@ npm run test:e2e
 
 ## License
 
-MIT for the code. See [LICENSE](LICENSE). The five portraits follow the terms linked in `assets/people/sources.json`.
+MIT for the code. See [LICENSE](LICENSE).

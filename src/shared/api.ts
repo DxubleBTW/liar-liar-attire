@@ -16,17 +16,20 @@ export const ApiErrorSchema = z.object({
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 // ------------------------------------------------------------------ audits
-export const NewAuditSchema = z.strictObject({
+const auditFields = {
   name: z.string().trim().min(1).max(120),
-  /** Live audits are started from the command line only, where the cost is shown and confirmed. */
-  mode: z.literal("simulated"),
-  scenario: z.enum(["first", "update"]),
   productIds: z.array(z.string()).min(1).max(6),
   personIds: z.array(z.string()).min(1).max(5),
   repeats: z.number().int().min(1).max(3).default(1),
-  control: z.boolean().default(true),
   baselineId: z.string().regex(/^[a-z0-9-]{3,64}$/).nullable().default(null),
-});
+};
+
+/** Live audits are started from the command line only, where the cost is shown and confirmed. */
+export const NewAuditSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ ...auditFields, mode: z.literal("simulated"), scenario: z.enum(["first", "update"]), control: z.boolean().default(true) }),
+  // Saved results hold no plain white shirt, so control defaults to false here and the route refuses true.
+  z.strictObject({ ...auditFields, mode: z.literal("replay"), control: z.boolean().default(false) }),
+]);
 export type NewAuditInput = z.input<typeof NewAuditSchema>;
 
 /** POST /api/audits, GET /api/audits/:id, POST /api/audits/:id/advance, PUT and DELETE /api/audits/:id/overrides/:key */

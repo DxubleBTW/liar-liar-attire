@@ -5,7 +5,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { ContentHashSchema, GarmentRefSchema, type ContentHash } from "@/core/domain";
+import { PRODUCTS } from "@/catalog/products";
+import { ContentHashSchema, GarmentRefSchema, type ContentHash, type GarmentRef } from "@/core/domain";
+import { DRAWN_PEOPLE, FICTIONAL_PEOPLE } from "@/core/people";
 import type { BlobStore } from "./contracts";
 import type { ReplayEntry } from "./providers/replay";
 import { sha256Hex } from "./store/memory-store";
@@ -67,9 +69,26 @@ export async function readReplayIndex(folder: string): Promise<ReplayIndex> {
   return parsed.data;
 }
 
+/** What a replay audit can ask for. Ids are in catalog and people order. */
+export interface ReplaySummary {
+  productIds: string[];
+  personIds: string[];
+  /** The largest saved repeat of any product. */
+  repeats: number;
+  /** Earliest and latest capturedAt of the entries counted here. */
+  from: string;
+  to: string;
+}
+
+/** The engine dresses every person in this design first and measures products against it. */
+const RULER: GarmentRef = { kind: "test-shirt", id: "blocks" };
+const PEOPLE = [...DRAWN_PEOPLE, ...FICTIONAL_PEOPLE].map((p) => p.id);
+
 export interface ReplayPack {
   /** What createReplayProvider needs: the saved try-on for a request key, or null. */
   find(key: ContentHash): Promise<ReplayEntry | null>;
+  /** The products and people with intact saved results, or null when no audit could use them. Throws on a broken index. */
+  summary(): Promise<ReplaySummary | null>;
   /** Read-only. Serves only files whose bytes still match their name. */
   readonly blobs: BlobStore;
 }
@@ -123,6 +142,33 @@ export function createReplayPack(folder: string, options: { warn?: (message: str
       const entry = (await load()).entries.find((e) => e.requestKey === key);
       if (!entry || !(await readIntact(entry))) return null;
       return { tryOnId: entry.tryOnId, capturedAt: entry.capturedAt, latencyMs: entry.latencyMs, image: hashOfFile(entry.file) };
+    },
+    async summary() {
+      const { entries } = await load();
+      const intact = async (entry: ReplayPackEntry): Promise<boolean> => (await readIntact(entry)) !== null;
+      const counted: ReplayPackEntry[] = [];
+      // Products are measured against the test shirt on the same person, so without it a person has nothing to offer.
+      const personIds: string[] = [];
+      for (const id of PEOPLE) {
+        const ruler = entries.find((e) => e.personId === id && e.garment.kind === RULER.kind && e.garment.id === RULER.id && e.repeat === 1);
+        if (ruler && (await intact(ruler))) {
+          personIds.push(id);
+          counted.push(ruler);
+        }
+      }
+      const products = new Set<string>();
+      for (const entry of entries) {
+        if (entry.garment.kind !== "product" || !personIds.includes(entry.personId) || !PRODUCTS.some((p) => p.id === entry.garment.id)) continue;
+        if (!(await intact(entry))) continue;
+        products.add(entry.garment.id);
+        counted.push(entry);
+      }
+      const productIds = PRODUCTS.map((p) => p.id).filter((id) => products.has(id));
+      if (productIds.length === 0) return null;
+      // Compared as times, because the schema allows any number of decimals and text order would then be wrong.
+      const times = counted.map((e) => e.capturedAt).sort((a, b) => Date.parse(a) - Date.parse(b));
+      const repeats = Math.max(...counted.filter((e) => e.garment.kind === "product").map((e) => e.repeat));
+      return { productIds, personIds, repeats, from: times[0] ?? "", to: times.at(-1) ?? "" };
     },
     blobs: {
       put: readOnly,

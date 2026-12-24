@@ -9,8 +9,9 @@ import { cellKey, isDone, type Audit, type Finding, type Reading, type Run, type
 import type { TryOnProvider } from "@/server/contracts";
 import { createApp, type App } from "@/server/app";
 import { MESSAGES } from "@/server/http";
+import { createLedger } from "@/server/ledger";
 import { failed, finished } from "@/server/providers/progress";
-import { advanceAudit, createAudit, deleteAudit, deleteOverride, exportAudit, getAudit, putOverride } from "@/server/routes/audits";
+import { advanceAudit, createAudit, deleteAudit, deleteOverride, exportAudit, getAudit, putOverride, retryRun } from "@/server/routes/audits";
 import { DEFAULT_CAPTION, getGate } from "@/server/routes/gate";
 import { getImage, getPersonPhoto, getShirt } from "@/server/routes/pictures";
 import { createMemoryStore, sha256Hex, type Store } from "@/server/store/memory-store";
@@ -118,6 +119,30 @@ describe("audits from create to done", () => {
     expect((await getImage(app)(request(`/api/images/${image}`), params({ hash: image }))).status).toBe(404);
   });
 
+  it("deleting an audit keeps pictures that another audit or the credit ledger still points to", async () => {
+    const bytes = await jpeg();
+    const image = sha256Hex(bytes);
+    const app = makeApp(succeeding(bytes));
+    // The same result bytes give the same hash, so both audits point at one stored picture.
+    const first = await runToEnd(app, (await create(app)).id);
+    const second = await runToEnd(app, (await create(app)).id);
+    expect([...first.runs, ...second.runs].every((r) => isDone(r) && r.state.image === image)).toBe(true);
+    const picture = async (): Promise<number> => (await getImage(app)(request(`/api/images/${image}`), params({ hash: image }))).status;
+    const del = async (id: string): Promise<number> => (await deleteAudit(app)(request(`/api/audits/${id}`, { method: "DELETE" }), params({ id }))).status;
+
+    expect(await del(first.id)).toBe(204);
+    expect(await picture()).toBe(200);
+
+    // A paid result in the ledger is reused by the next identical request, so it must stay too.
+    const ledger = createLedger(app.store.records, { budget: 100 });
+    await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "tryon_paid_1" });
+    await ledger.settle("k1", { image, mime: "image/jpeg", capturedAt: "2026-12-24T12:00:00.000Z", latencyMs: 5 });
+    expect(await del(second.id)).toBe(204);
+    expect(await picture()).toBe(200);
+    expect(await app.store.records.list("audits")).toEqual([]);
+  });
+
   it.each([
     ["an unknown product", { ...NEW_AUDIT, productIds: ["no-such-tee"] }],
     ["a fictional person", { ...NEW_AUDIT, personIds: ["p1"] }],
@@ -175,6 +200,54 @@ describe("the sample audits", () => {
       expect(await errorOf(res)).toEqual({ code: "conflict", message: "The sample audit cannot be changed here. Start your own check to keep decisions." });
     }
     expect(app.sampleAudit("sample-first")).toEqual(audit);
+  });
+});
+
+describe("retrying a run", () => {
+  const retry = (app: App, id: string, run: string, headers: Record<string, string> = {}): Promise<Response> =>
+    retryRun(app)(request(`/api/audits/${id}/runs/${run}/retry`, { method: "POST", headers }), params({ id, run }));
+
+  it("puts a failed retryable run back to queued and leaves the others alone", async () => {
+    const app = makeApp(failing);
+    const audit = await runToEnd(app, (await create(app)).id);
+    const run = audit.runs[0]!;
+    expect(run.state).toMatchObject({ status: "failed", failure: { retryable: true } });
+
+    const res = await retry(app, audit.id, encodeURIComponent(run.id));
+    expect(res.status).toBe(200);
+    const after = AuditReplySchema.parse(await res.json()).audit;
+    expect(after.runs.find((r) => r.id === run.id)?.state).toEqual({ status: "queued" });
+    expect(after.runs.filter((r) => r.id !== run.id)).toEqual(audit.runs.filter((r) => r.id !== run.id));
+    expect(await app.engine.get(audit.id)).toEqual(after);
+  });
+
+  it("refuses a done run or a final failure with 409", async () => {
+    const done = makeApp(succeeding(await jpeg()));
+    const finished = await runToEnd(done, (await create(done)).id);
+    const doneReply = await retry(done, finished.id, finished.runs[0]!.id);
+    expect(doneReply.status).toBe(409);
+    expect((await errorOf(doneReply)).code).toBe("conflict");
+
+    // With no try-on key every run fails as not configured, which a retry cannot fix.
+    const off = makeApp(null);
+    const failed = await runToEnd(off, (await create(off)).id);
+    expect(failed.runs[0]!.state).toMatchObject({ status: "failed", failure: { retryable: false } });
+    expect((await retry(off, failed.id, failed.runs[0]!.id)).status).toBe(409);
+    expect(await off.engine.get(failed.id)).toEqual(failed);
+  });
+
+  it("replies 404 for an unknown run or audit, 400 for a bad audit id, 409 for a sample and 403 for another site", async () => {
+    const app = makeApp(failing);
+    const audit = await runToEnd(app, (await create(app)).id);
+    expect((await retry(app, audit.id, "no-such-run")).status).toBe(404);
+    expect((await retry(app, "audit-nope", audit.runs[0]!.id)).status).toBe(404);
+    expect((await retry(app, "Bad Id!", audit.runs[0]!.id)).status).toBe(400);
+    const sample = app.sampleAudit("sample-first")!;
+    const sampleReply = await retry(app, sample.id, sample.runs[0]!.id);
+    expect(sampleReply.status).toBe(409);
+    expect(await errorOf(sampleReply)).toEqual({ code: "conflict", message: MESSAGES.sampleReadOnly });
+    expect((await retry(app, audit.id, audit.runs[0]!.id, { origin: "https://evil.example" })).status).toBe(403);
+    expect(await app.engine.get(audit.id)).toEqual(audit);
   });
 });
 

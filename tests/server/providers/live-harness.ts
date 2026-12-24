@@ -10,7 +10,7 @@ import type { BlobStore, CreditLedger, ImageInput, TryOnOutcome, TryOnProgress, 
 import { createLedger } from "@/server/ledger";
 import { fetchImage } from "@/server/net/safe-fetch";
 import { createLiveProvider } from "@/server/providers/live";
-import { createMemoryStore, sha256Hex } from "@/server/store/memory-store";
+import { createMemoryStore, sha256Hex, type Store } from "@/server/store/memory-store";
 import { SAMPLE_JPEG, SAMPLE_PNG, SIMULATOR_API_KEY, type ClothsySimulator } from "../../support/clothsy-simulator";
 
 export const START = Date.UTC(2026, 11, 24, 12, 0, 0);
@@ -42,11 +42,12 @@ export interface Harness {
 
 export function makeHarness(
   sim: ClothsySimulator,
-  options: { budget?: number; client?: ClothsyOptions; fetchResult?: typeof fetchImage } = {},
+  options: { budget?: number; client?: ClothsyOptions; fetchResult?: typeof fetchImage; store?: Store } = {},
 ): Harness {
   const clock = { at: START };
   const now = (): Date => new Date(clock.at);
-  const store = createMemoryStore();
+  // A shared store stands for a second worker or process on the same data.
+  const store = options.store ?? createMemoryStore();
   const ledger = createLedger(store.records, { budget: options.budget ?? 100, now });
   // No SDK retries: each test decides exactly which request fails, and nothing sleeps.
   const client = new Clothsy({ apiKey: sim.apiKey, baseUrl: sim.baseUrl, maxRetries: 0, ...options.client });

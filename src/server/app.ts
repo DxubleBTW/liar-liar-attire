@@ -2,6 +2,7 @@
  * The composition root: one store, one engine, the live try-ons and the limits, built from options so tests can
  * make as many as they like. The app's own instance lives in app-instance.ts.
  */
+import { isIP } from "node:net";
 import { Clothsy, DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
 import { AuditSchema, type Audit } from "@/core/domain";
@@ -73,12 +74,41 @@ function budgetOf(raw: string | undefined): number | null {
   return /^\d+$/.test(text) ? Number(text) : null;
 }
 
+/** One DNS label: letters, digits and inner hyphens, at most 63 characters. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** A plain host name with at least one dot. No scheme, port, path, wildcard or IP address. */
+function isHostName(value: string): boolean {
+  const labels = value.split(".");
+  return value.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && isIP(value) === 0 && !/^\d+$/.test(labels.at(-1) ?? "");
+}
+
+/**
+ * The hosts result pictures may be downloaded from: the API's own host, plus CLOTHSY_RESULT_HOSTS (comma-separated
+ * host names). Downloads always use https on the default port. Entries that are not host names are ignored with
+ * one warning, which names the setting but never the values, because a mistyped entry can hold something private.
+ */
+export function resultHostsOf(raw: string | undefined, warn: (message: string) => void = console.warn): string[] {
+  const hosts = new Set([new URL(DEFAULT_BASE_URL).hostname]);
+  const entries = (raw ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => e !== "");
+  const ignored = entries.filter((e) => !isHostName(e));
+  for (const entry of entries) if (isHostName(entry)) hosts.add(entry);
+  if (ignored.length > 0) {
+    warn(`CLOTHSY_RESULT_HOSTS has ${ignored.length} ${ignored.length === 1 ? "entry" : "entries"} that ${ignored.length === 1 ? "is" : "are"} not a plain host name. Ignored.`);
+  }
+  return [...hosts];
+}
+
 export function createApp(options: AppOptions): App {
   const { store, env } = options;
   const now = options.now ?? (() => new Date());
   const clock = (): number => now().getTime();
   const photos = createPhotoSource({ uploads: null });
-  const privateBlobs = createPrivateBlobs(store);
+  const apiKey = env.CLOTHSY_API_KEY?.trim() ?? "";
+  const budget = budgetOf(env.LIVE_CREDIT_BUDGET);
+  // One ledger per store. With live off it is only read and discarded from, never reserved on, so a budget of 0 is safe.
+  const ledger = createLedger(store.records, { budget: budget ?? 0, now });
+  const privateBlobs = createPrivateBlobs(store, ledger);
 
   const choose = (audit: Audit): TryOnProvider | null => {
     if (audit.mode === "simulated") {
@@ -91,8 +121,6 @@ export function createApp(options: AppOptions): App {
     return null;
   };
 
-  const apiKey = env.CLOTHSY_API_KEY?.trim() ?? "";
-  const budget = budgetOf(env.LIVE_CREDIT_BUDGET);
   // Fails closed: live stays off unless it is switched on, has a key and has a budget.
   const liveOn = env.LIVE_TRYON_ENABLED === "yes" && apiKey !== "" && budget !== null;
   const liveProvider = !liveOn
@@ -101,10 +129,10 @@ export function createApp(options: AppOptions): App {
       ? options.liveProvider
       : createLiveProvider({
           client: new Clothsy({ apiKey }),
-          ledger: createLedger(store.records, { budget: budget ?? 0, now }),
+          ledger,
           // Results are stored by the provider itself, so they go through the private blob list.
           blobs: privateBlobs.blobs,
-          resultHosts: [new URL(DEFAULT_BASE_URL).hostname],
+          resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
           now,
         });
 

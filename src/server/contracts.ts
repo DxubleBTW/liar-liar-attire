@@ -25,7 +25,12 @@ export interface TryOnRequest {
 
 export type TryOnOutcome =
   | { status: "success"; bytes: Uint8Array; mime: "image/jpeg" | "image/png"; source: Source; latencyMs: number }
-  | { status: "failed"; failure: Failure };
+  /**
+   * ticket is set when the problem is temporary and the try-on was paid for and may still finish
+   * (our own patience ran out, a poll failed, or the finished picture would not download).
+   * Checking that ticket again later can still collect the result without paying twice.
+   */
+  | { status: "failed"; failure: Failure; ticket?: string };
 
 export type TryOnProgress = { status: "pending"; ticket: string } | { status: "finished"; outcome: TryOnOutcome };
 
@@ -75,14 +80,23 @@ export type LedgerEntry = {
    */
   attempt: number;
   purpose: CreditPurpose;
-  /** reserved: may be charged. spent: finished. refunded: failed, so it counts as free again. */
-  state: "reserved" | "spent" | "refunded";
+  /**
+   * reserved: may be charged. spent: finished. refunded: failed, so it counts as free again.
+   * discarded: paid, but its saved picture was deleted on purpose (a shopper deleted their live try).
+   * It still counts as used. The next identical request buys a new attempt instead of reusing a
+   * picture that no longer exists, and the old attempt moves to `retired`.
+   */
+  state: "reserved" | "spent" | "refunded" | "discarded";
   tryOnId: string | null;
   /** Saved result, once we have it. A repeat of the same key returns this and pays nothing. */
   result: { image: ContentHash; mime: "image/jpeg" | "image/png"; capturedAt: string; latencyMs: number } | null;
+  /** Earlier paid attempts of this key whose pictures were discarded. Each still counts against the budget. */
+  retired?: RetiredAttempt[];
   createdAt: string;
   updatedAt: string;
 };
+
+export type RetiredAttempt = { attempt: number; purpose: CreditPurpose; tryOnId: string | null };
 
 export type Reservation =
   | { status: "fresh"; entry: LedgerEntry }
@@ -92,13 +106,43 @@ export type Reservation =
 
 export const idempotencyKey = (key: string, attempt: number): string => `lla-${key.slice(0, 48)}-${attempt}`;
 
+/**
+ * The attempt a refund is about, and the try-on it refers to: null when no create got an answer
+ * (an upload failed or the create was refused), or the id of a try-on that finished as failed.
+ */
+export type RefundTarget = { attempt: number; tryOnId: string | null };
+
+/**
+ * refunded: that attempt is free again (now or by an earlier identical refund).
+ * kept: the refund no longer applies, so nothing changed. The entry moved to another attempt or holds
+ * a try-on the caller did not know about; carry on with entry instead of paying again.
+ */
+export type Refund = { status: "refunded" | "kept"; entry: LedgerEntry };
+
 /** Stops accidental spending. Every paid call must hold a reservation first. */
 export interface CreditLedger {
-  /** On a refunded entry this starts the next attempt and returns "fresh". */
+  /**
+   * On a refunded or discarded entry this returns "fresh". The attempt goes up only when the last one had a try-on.
+   * If nothing is known to have started, the same attempt and so the same Idempotency-Key is used again, because a
+   * create from another worker may still be on its way.
+   */
   reserve(key: string, purpose: CreditPurpose): Promise<Reservation>;
-  attachTryOn(key: string, tryOnId: string): Promise<void>;
+  /**
+   * Ties a started try-on to its attempt and returns the entry as it now is. A refunded attempt with no try-on is taken
+   * back, because this one was charged after all. When the entry has moved on to another attempt, nothing changes.
+   */
+  attachTryOn(key: string, target: { attempt: number; tryOnId: string }): Promise<LedgerEntry>;
   settle(key: string, result: NonNullable<LedgerEntry["result"]>): Promise<void>;
-  refund(key: string): Promise<void>;
+  /**
+   * Frees a reserved attempt only while the entry is still on target.attempt and holds exactly
+   * target.tryOnId, both checked in the same atomic update. Throws only for an unknown key.
+   */
+  refund(key: string, target: RefundTarget): Promise<Refund>;
+  /**
+   * Marks every spent entry whose result is this picture as discarded, because the picture is being
+   * deleted on purpose. Returns how many entries changed.
+   */
+  discard(image: ContentHash): Promise<number>;
   find(key: string): Promise<LedgerEntry | null>;
   findByTryOn(tryOnId: string): Promise<LedgerEntry | null>;
   summary(): Promise<{ budget: number; used: number; left: number; byPurpose: Record<CreditPurpose, { planned: number; used: number }> }>;

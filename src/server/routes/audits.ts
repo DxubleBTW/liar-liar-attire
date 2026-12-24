@@ -1,4 +1,4 @@
-/** Audits: create, read, run, delete, decide by hand and export. The sample audits can be read and exported only. */
+/** Audits: create, read, run, retry a run, delete, decide by hand and export. The sample audits can be read and exported only. */
 import { PRODUCTS } from "@/catalog/products";
 import { exportRows } from "@/core/audit";
 import { AuditSchema, cellKey, type Audit } from "@/core/domain";
@@ -6,7 +6,7 @@ import { auditToJson, rowsToCsv } from "@/core/export";
 import { DRAWN_PEOPLE, personName } from "@/core/people";
 import { NewAuditSchema, OverrideInputSchema } from "@/shared/api";
 import type { App } from "@/server/app";
-import { AuditMissing } from "@/server/engine";
+import { AuditMissing, RunMissing, RunNotRetryable } from "@/server/engine";
 import {
   apiError, badRequest, clientKey, decodeParam, guarded, json, limit, MESSAGES, noContent, notFound, readJson, safeFileName, wrongOrigin,
 } from "@/server/http";
@@ -85,6 +85,28 @@ export const advanceAudit = (app: App) => (request: Request, params: Promise<IdP
       return json({ audit: await app.engine.advance(id, ADVANCE_MS) });
     } catch (error) {
       if (error instanceof AuditMissing) return noAudit();
+      throw error;
+    }
+  });
+
+type RunParams = { id: string; run: string };
+
+/** Puts one failed run back in the queue when its failure can be retried. A paid run resumes its own try-on. */
+export const retryRun = (app: App) => (request: Request, params: Promise<RunParams>): Promise<Response> =>
+  guarded("POST /api/audits/[id]/runs/[run]/retry", async () => {
+    const origin = wrongOrigin(request);
+    if (origin) return origin;
+    const limited = limit(app.limits.advance, clientKey(request, app.trustProxy));
+    if (limited) return limited;
+    const { id, run } = await params;
+    if (!isAuditId(id)) return badId();
+    if (app.sampleAudit(id)) return readOnly();
+    try {
+      return json({ audit: await app.engine.retry(id, decodeParam(run)) });
+    } catch (error) {
+      if (error instanceof AuditMissing) return noAudit();
+      if (error instanceof RunMissing) return notFound("That try-on is not part of this audit.");
+      if (error instanceof RunNotRetryable) return apiError(409, "conflict", "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.");
       throw error;
     }
   });

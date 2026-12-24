@@ -36,6 +36,7 @@ export const FAILURES = {
   unsafeResult: text("failed", "The try-on finished, but we could not safely download the picture. Ask the person who set up this app for help.", false),
   unknownTryOn: text("failed", "We have no record of this try-on, so we did not check on it.", false),
   lostResult: text("failed", "We could not find the saved picture for this try-on. Ask the person who set up this app for help.", false),
+  deletedResult: text("failed", "This picture was deleted on request. Start a new try-on to make another one.", true),
   unknown: text("failed", "The try-on service gave an answer we do not understand. Ask the person who set up this app for help.", false),
 } as const satisfies Record<string, FailureText>;
 

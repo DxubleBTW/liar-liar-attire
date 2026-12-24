@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CreditLedger, LedgerEntry, RecordStore } from "@/server/contracts";
-import { createLedger } from "@/server/ledger";
+import { createLedger, imagesInLedger } from "@/server/ledger";
 import { createFileStore } from "@/server/store/file-store";
 import { createMemoryStore } from "@/server/store/memory-store";
 
@@ -52,7 +52,7 @@ describe("reserve", () => {
     await ledger.reserve("k1", "demo");
     const again = await ledger.reserve("k1", "demo");
     expect(again.status).toBe("existing");
-    await ledger.attachTryOn("k1", "t1");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
     await ledger.settle("k1", result(HASH_A));
     const before = await ledger.find("k1");
     const spent = await ledger.reserve("k1", "demo");
@@ -64,8 +64,8 @@ describe("reserve", () => {
   it("starts the next attempt on a refunded key with no try-on id or result", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
-    await ledger.attachTryOn("k1", "t1");
-    await ledger.refund("k1");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    await ledger.refund("k1", { attempt: 1, tryOnId: "t1" });
     const r = await ledger.reserve("k1", "demo");
     expect(r.status).toBe("fresh");
     if (r.status !== "fresh") return;
@@ -97,7 +97,7 @@ describe("reserve", () => {
   it("checks the budget again before retrying a refunded key", async () => {
     const ledger = memoryLedger(1);
     await ledger.reserve("k1", "demo");
-    await ledger.refund("k1");
+    await ledger.refund("k1", { attempt: 1, tryOnId: null });
     await ledger.reserve("k2", "demo");
     expect(await ledger.reserve("k1", "demo")).toEqual({ status: "blocked", reason: "total-budget" });
     expect((await ledger.find("k1"))?.state).toBe("refunded");
@@ -116,27 +116,47 @@ describe("attachTryOn", () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
     await ledger.reserve("k2", "demo");
-    await ledger.attachTryOn("k1", "t1");
-    await expect(ledger.attachTryOn("k2", "t1")).rejects.toThrow(/already belongs/);
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    await expect(ledger.attachTryOn("k2", { attempt: 1, tryOnId: "t1" })).rejects.toThrow(/already belongs/);
   });
 
-  it("refuses to attach a try-on to a refunded entry", async () => {
+  it("takes a refunded attempt back when a try-on turns up for it after all", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
-    await ledger.refund("k1");
-    await expect(ledger.attachTryOn("k1", "t9")).rejects.toThrow(/refunded/);
+    await ledger.refund("k1", { attempt: 1, tryOnId: null });
+    expect((await ledger.summary()).used).toBe(0);
+    // Another worker's create was still on its way when this attempt was refunded, and Clothsy charged for it.
+    expect(await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t9" })).toMatchObject({ state: "reserved", attempt: 1, tryOnId: "t9" });
+    expect((await ledger.summary()).used).toBe(1);
+  });
+
+  it("uses the same attempt again when nothing was ever started for it", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.refund("k1", { attempt: 1, tryOnId: null });
+    // The same attempt means the same Idempotency-Key, so a create still on its way cannot be bought twice.
+    expect(await ledger.reserve("k1", "demo")).toMatchObject({ status: "fresh", entry: { attempt: 1, state: "reserved" } });
+  });
+
+  it("changes nothing when the entry has moved on to a later attempt", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    await ledger.refund("k1", { attempt: 1, tryOnId: "t1" });
+    await ledger.reserve("k1", "demo");
+    expect(await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" })).toMatchObject({ attempt: 2, state: "reserved", tryOnId: null });
   });
 
   it("throws for a key that was never reserved", async () => {
-    await expect(memoryLedger().attachTryOn("missing", "t1")).rejects.toThrow();
+    await expect(memoryLedger().attachTryOn("missing", { attempt: 1, tryOnId: "t1" })).rejects.toThrow();
   });
 
   it("saves the id, allows the same id again and throws for a different id", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
-    await ledger.attachTryOn("k1", "t1");
-    await expect(ledger.attachTryOn("k1", "t1")).resolves.toBeUndefined();
-    await expect(ledger.attachTryOn("k1", "t2")).rejects.toThrow();
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    await expect(ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" })).resolves.toMatchObject({ tryOnId: "t1" });
+    await expect(ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t2" })).rejects.toThrow();
     expect((await ledger.find("k1"))?.tryOnId).toBe("t1");
     expect((await ledger.findByTryOn("t1"))?.key).toBe("k1");
     expect(await ledger.findByTryOn("t2")).toBeNull();
@@ -163,7 +183,7 @@ describe("settle", () => {
   it("throws when settling a refunded or unknown entry", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
-    await ledger.refund("k1");
+    await ledger.refund("k1", { attempt: 1, tryOnId: null });
     await expect(ledger.settle("k1", result(HASH_A))).rejects.toThrow();
     await expect(ledger.settle("nope", result(HASH_A))).rejects.toThrow();
   });
@@ -177,21 +197,107 @@ describe("settle", () => {
 });
 
 describe("refund", () => {
-  it("marks a reserved entry refunded, and refunding twice is fine", async () => {
+  it("frees the attempt it names when no try-on is attached, and refunding twice is fine", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
-    await ledger.refund("k1");
-    await expect(ledger.refund("k1")).resolves.toBeUndefined();
+    const first = await ledger.refund("k1", { attempt: 1, tryOnId: null });
+    expect(first).toMatchObject({ status: "refunded", entry: { state: "refunded", attempt: 1 } });
+    expect(await ledger.refund("k1", { attempt: 1, tryOnId: null })).toMatchObject({ status: "refunded" });
     expect((await ledger.find("k1"))?.state).toBe("refunded");
+    expect((await ledger.summary()).used).toBe(0);
   });
 
-  it("throws when refunding a spent or unknown entry", async () => {
+  it("refunds a failed try-on when it names the try-on that is attached", async () => {
     const ledger = memoryLedger();
     await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    expect(await ledger.refund("k1", { attempt: 1, tryOnId: "t1" })).toMatchObject({ status: "refunded", entry: { state: "refunded", tryOnId: "t1" } });
+  });
+
+  // Worker A reserved and stalled; worker B found the reservation and attached its try-on. A's late refund must not free it.
+  it("changes nothing and returns the current entry when another worker attached a try-on meanwhile", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    const before = await ledger.find("k1");
+    expect(await ledger.refund("k1", { attempt: 1, tryOnId: null })).toEqual({ status: "kept", entry: before });
+    expect(await ledger.find("k1")).toEqual(before);
+    expect(await ledger.reserve("k1", "demo")).toEqual({ status: "existing", entry: before });
+    expect((await ledger.summary()).used).toBe(1);
+  });
+
+  it("changes nothing when the entry has moved on to a later attempt", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
+    await ledger.refund("k1", { attempt: 1, tryOnId: "t1" });
+    await ledger.reserve("k1", "demo");
+    const late = await ledger.refund("k1", { attempt: 1, tryOnId: null });
+    expect(late).toMatchObject({ status: "kept", entry: { attempt: 2, state: "reserved" } });
+    expect((await ledger.find("k1"))?.state).toBe("reserved");
+  });
+
+  it("changes nothing on a spent entry and throws for an unknown one", async () => {
+    const ledger = memoryLedger();
+    await ledger.reserve("k1", "demo");
+    await ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t1" });
     await ledger.settle("k1", result(HASH_A));
-    await expect(ledger.refund("k1")).rejects.toThrow();
+    expect(await ledger.refund("k1", { attempt: 1, tryOnId: "t1" })).toMatchObject({ status: "kept", entry: { state: "spent" } });
     expect((await ledger.find("k1"))?.state).toBe("spent");
-    await expect(ledger.refund("nope")).rejects.toThrow();
+    await expect(ledger.refund("nope", { attempt: 1, tryOnId: null })).rejects.toThrow();
+  });
+});
+
+describe("discard", () => {
+  const spent = async (ledger: CreditLedger, key: string, tryOnId: string, image: string): Promise<void> => {
+    await ledger.reserve(key, "reserve");
+    await ledger.attachTryOn(key, { attempt: 1, tryOnId: tryOnId });
+    await ledger.settle(key, result(image));
+  };
+
+  it("marks a spent entry whose picture was deleted, keeps its credit used, and buys a new attempt next time", async () => {
+    const ledger = memoryLedger();
+    await spent(ledger, "k1", "t1", HASH_A);
+    expect(await ledger.discard(HASH_A)).toBe(1);
+    expect(await ledger.find("k1")).toMatchObject({ state: "discarded", attempt: 1, tryOnId: "t1", result: null });
+    expect((await ledger.summary()).used).toBe(1);
+
+    const again = await ledger.reserve("k1", "reserve");
+    expect(again).toMatchObject({ status: "fresh", entry: { attempt: 2, state: "reserved", tryOnId: null, result: null } });
+    expect((await ledger.find("k1"))?.retired).toEqual([{ attempt: 1, purpose: "reserve", tryOnId: "t1" }]);
+    const s = await ledger.summary();
+    expect(s.used).toBe(2);
+    expect(s.byPurpose.reserve.used).toBe(2);
+    expect(await ledger.findByTryOn("t1")).toBeNull();
+  });
+
+  it("checks the budget, counting the discarded attempt, before buying again", async () => {
+    const ledger = memoryLedger(1);
+    await spent(ledger, "k1", "t1", HASH_A);
+    await ledger.discard(HASH_A);
+    expect(await ledger.reserve("k1", "reserve")).toEqual({ status: "blocked", reason: "total-budget" });
+    expect((await ledger.find("k1"))?.state).toBe("discarded");
+  });
+
+  it("leaves entries with other pictures alone, and lists the pictures it still points to", async () => {
+    const { records } = createMemoryStore();
+    const ledger = ledgerOn(records);
+    await spent(ledger, "k1", "t1", HASH_A);
+    await spent(ledger, "k2", "t2", HASH_B);
+    expect(await imagesInLedger(records)).toEqual(new Set([HASH_A, HASH_B]));
+    expect(await ledger.discard(HASH_A)).toBe(1);
+    expect(await ledger.discard("c".repeat(64))).toBe(0);
+    expect((await ledger.find("k2"))?.state).toBe("spent");
+    expect(await imagesInLedger(records)).toEqual(new Set([HASH_B]));
+  });
+
+  it("does not refund, attach to or settle a discarded entry", async () => {
+    const ledger = memoryLedger();
+    await spent(ledger, "k1", "t1", HASH_A);
+    await ledger.discard(HASH_A);
+    expect(await ledger.refund("k1", { attempt: 1, tryOnId: "t1" })).toMatchObject({ status: "kept", entry: { state: "discarded" } });
+    await expect(ledger.attachTryOn("k1", { attempt: 1, tryOnId: "t9" })).rejects.toThrow(/discarded/);
+    await expect(ledger.settle("k1", result(HASH_A))).rejects.toThrow(/discarded/);
   });
 });
 
@@ -202,7 +308,7 @@ describe("summary and saved state", () => {
     await ledger.reserve("b", "demo");
     await ledger.settle("b", result(HASH_A));
     await ledger.reserve("c", "products");
-    await ledger.refund("c");
+    await ledger.refund("c", { attempt: 1, tryOnId: null });
     const s = await ledger.summary();
     expect(s).toMatchObject({ budget: 10, used: 2, left: 8 });
     expect(s.byPurpose).toEqual({

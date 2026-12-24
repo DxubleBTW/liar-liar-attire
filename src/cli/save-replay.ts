@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AuditSchema, isDone } from "@/core/domain";
+import { roundOfAuditId } from "@/core/recheck";
 import { createLedger } from "@/server/ledger";
 import { garmentInput, titleOf } from "@/server/garments";
 import { createPhotoSource } from "@/server/photos";
@@ -14,7 +15,6 @@ import { readReplayIndex, REPLAY_INDEX_FILE, replayFileName, type ReplayPackEntr
 import { createFileStore } from "@/server/store/file-store";
 import { isName, sha256Hex } from "@/server/store/memory-store";
 import { loadPhoto } from "./first-live-test";
-import { roundOfAuditId } from "./live-check";
 import { readSettings } from "./live-session";
 import { errorText, type Terminal } from "./terminal";
 

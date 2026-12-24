@@ -89,7 +89,7 @@ describe("edit access", () => {
   });
 
   it("opens editing from an unlock link and refuses a wrong one", async () => {
-    const link = await app.auditKeys.issue("live-check-1");
+    const link = await app.auditKeys.issueLink("live-check-1");
     const opened = await unlockAudit(app)(request(`/api/audits/live-check-1/unlock?key=${link}`, "GET"), params({ id: "live-check-1" }));
     expect(opened.status).toBe(303);
     expect(opened.headers.get("location")).toBe("/audits/live-check-1");
@@ -104,8 +104,21 @@ describe("edit access", () => {
   });
 
   it("keeps the first browser's access after many command-line runs", async () => {
-    for (let i = 0; i < 12; i++) await app.auditKeys.issue(audit.id);
+    for (let i = 0; i < 40; i++) await app.auditKeys.issueLink(audit.id);
     expect(await app.auditKeys.mayEdit(audit.id, cookie)).toBe(true);
+  });
+
+  it("keeps a browser that opened a later link, however many runs follow, and retires links nobody opened", async () => {
+    const ignored = await app.auditKeys.issueLink("live-check-2");
+    const own = await app.auditKeys.exchange("live-check-2", await app.auditKeys.issueLink("live-check-2"));
+    for (let i = 0; i < 40; i++) await app.auditKeys.issueLink("live-check-2");
+    expect(await app.auditKeys.fits("live-check-2", own!)).toBe(true);
+    expect(await app.auditKeys.exchange("live-check-2", ignored), "an old link left in a log").toBeNull();
+  });
+
+  it("does not take an unopened link as a cookie", async () => {
+    const link = await app.auditKeys.issueLink("live-check-3");
+    expect(await app.auditKeys.mayEdit("live-check-3", `lla_edit_live-check-3=${link}`)).toBe(false);
   });
 
   it("never restarts a paid try-on from the web, where no price is shown", async () => {

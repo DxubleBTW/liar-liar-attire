@@ -62,6 +62,8 @@ Success: **303** to `/audits/[id]`, with the cookie.
 
 Errors: 400 bad id, 403 `read-only` "This unlock link was used already or does not fit this check. Run the same live-check command again for a new one.", 500.
 
+Only the five newest links of an audit work, so an old one left in a log does not.
+
 ### `DELETE /api/audits/[id]`
 
 Deletes the audit record. It also deletes the audit's pictures, except those that another audit or the credit ledger still points to. If another audit cannot be read, no picture is deleted.

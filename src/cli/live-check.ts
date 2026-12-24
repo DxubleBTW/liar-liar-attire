@@ -10,6 +10,7 @@ import { PRODUCTS } from "@/catalog/products";
 import { matrix, progress, verdictCounts } from "@/core/audit";
 import { AuditSchema, type Audit, type Failure, type Run } from "@/core/domain";
 import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, personInfo } from "@/core/people";
+import { MAX_ROUND } from "@/core/recheck";
 import { createAuditKeys } from "@/server/audit-keys";
 import type { CreditPurpose } from "@/server/contracts";
 import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
@@ -26,8 +27,6 @@ const USAGE =
 /** How long one engine step works before we show progress and wait. */
 const STEP_MS = 10_000;
 const MAX_REPEATS = 3;
-/** Rechecks per plan. A cap keeps a typo such as --round 20000 from looking like a plan. */
-export const MAX_ROUND = 99;
 const KNOWN_PEOPLE = new Set([...FICTIONAL_PEOPLE, ...DRAWN_PEOPLE].map((p) => p.id));
 /** Where the web app runs with npm run dev. */
 export const APP_ADDRESS = "http://localhost:3000";
@@ -96,12 +95,6 @@ export function liveAuditId(plan: Pick<LiveCheckPlan, "name" | "productIds" | "p
   return round > 1 ? `${id}-r${round}` : id;
 }
 
-/** The round a live-check audit id belongs to. 1 for any other id. */
-export function roundOfAuditId(id: string): number {
-  const found = /^live-[a-f0-9]{20}-r(\d+)$/.exec(id)?.[1];
-  return found === undefined ? 1 : Number(found);
-}
-
 const waitingRuns = (audit: Audit): Run[] => audit.runs.filter((r) => r.state.status === "queued" || r.state.status === "running");
 const runningCount = (audit: Audit): number => audit.runs.filter((r) => r.state.status === "running").length;
 const failureOf = (run: Run): Failure | null => (run.state.status === "failed" ? run.state.failure : null);
@@ -167,7 +160,7 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   const toDo = existing ? [...waitingRuns(existing), ...retryable] : newRuns(input);
   const address = `${APP_ADDRESS}/audits/${id}`;
   // Anyone with the address can read the audit. Deciding needs a key, which this link hands to one browser.
-  const unlock = async (): Promise<string> => `${APP_ADDRESS}/api/audits/${id}/unlock?key=${await createAuditKeys(session.store.records).issue(id)}`;
+  const unlock = async (): Promise<string> => `${APP_ADDRESS}/api/audits/${id}/unlock?key=${await createAuditKeys(session.store.records).issueLink(id)}`;
 
   term.out(`Live check with Clothsy: "${plan.name}"`);
   if (plan.round > 1) term.out(`Round ${plan.round} buys every picture again, so you can see what changed since round ${plan.round - 1}.`);

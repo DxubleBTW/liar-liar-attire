@@ -81,7 +81,7 @@ describe("live check", () => {
     expect(audit.runs.every(isDone)).toBe(true);
     expect(terminal.lines.at(-2)).toBe(`Open the audit at http://localhost:3000/audits/${AUDIT_ID} (start the app with npm run dev first).`);
     const key = new RegExp(`keep it to yourself: http://localhost:3000/api/audits/${AUDIT_ID}/unlock\\?key=(\\S+)$`).exec(terminal.lines.at(-1) ?? "")?.[1];
-    expect(await createAuditKeys(createFileStore(dataDir).records).fits(AUDIT_ID, key ?? "")).toBe(true);
+    expect(await createAuditKeys(createFileStore(dataDir).records).exchange(AUDIT_ID, key ?? ""), "the link opens editing").not.toBeNull();
   });
 
   it("a second run of the same plan sends nothing and asks nothing", async () => {

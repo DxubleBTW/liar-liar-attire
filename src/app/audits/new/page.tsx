@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PRODUCTS } from "@/catalog/products";
 import { DRAWN_PEOPLE } from "@/core/people";
+import { recheckCommand } from "@/core/recheck";
 import { getApp } from "@/server/app-instance";
 import { loadAudit } from "@/ui/audit-data";
 import { Drawing } from "@/ui/drawing";
@@ -18,7 +19,7 @@ export default async function NewCheckPage({ searchParams }: { searchParams: Pro
   // Only like can be compared with like, and paid pictures are only bought from the command line.
   const old = found?.mode === "simulated" ? found : null;
   const saved = old ? null : await getApp().replay.summary();
-  if (found?.mode === "live") return <PaidRecheck id={found.id} productIds={found.productIds} personIds={found.personIds} />;
+  if (found?.mode === "live") return <PaidRecheck id={found.id} command={recheckCommand(found)} />;
   return (
     <div className="wrap pt-12">
       <h1 className="text-[clamp(2.2rem,5vw,4rem)]">{old ? "Check again" : "Run your own check"}</h1>
@@ -33,11 +34,11 @@ export default async function NewCheckPage({ searchParams }: { searchParams: Pro
   );
 }
 
-const PaidRecheck = ({ id, productIds, personIds }: { id: string; productIds: readonly string[]; personIds: readonly string[] }) => (
+const PaidRecheck = ({ id, command }: { id: string; command: string | null }) => (
   <div className="wrap pt-12">
     <h1 className="text-[clamp(2.2rem,5vw,4rem)]">Check again</h1>
-    <p className="mt-4 max-w-[62ch] text-lg">This check used paid Clothsy pictures, so new ones are bought from the command line. This command shows the price and sends nothing.</p>
-    <pre tabIndex={0} aria-label="Command" className="mt-6 max-w-4xl overflow-x-auto bg-ink p-5 text-[0.92rem] leading-relaxed text-sheet"><code>{`npm run live-check -- --products ${productIds.join(",")} --people ${personIds.join(",")} --name "Recheck" --round 2 --baseline ${id}`}</code></pre>
+    <p className="mt-4 max-w-[62ch] text-lg">This check used paid Clothsy pictures, so new ones are bought from the command line. {command ? "This command shows the price and sends nothing." : "It has been checked again as often as one plan allows. Start a new check with live-check."}</p>
+    {command && <pre tabIndex={0} aria-label="Command" className="mt-6 max-w-4xl overflow-x-auto bg-ink p-5 text-[0.92rem] leading-relaxed text-sheet"><code>{command}</code></pre>}
     <p className="mt-6"><Link href={`/audits/${id}`} className="underline">Back to the check</Link></p>
   </div>
 );

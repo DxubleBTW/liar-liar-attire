@@ -7,12 +7,12 @@ import path from "node:path";
 import { Clothsy } from "clothsy-ai";
 import { z } from "zod";
 import { personInfo } from "@/core/people";
-import { CREDIT_PLAN, type CreditLedger, type CreditPurpose, type TryOnProvider, type TryOnRequest } from "@/server/contracts";
+import { CREDIT_PLAN, type CreditLedger, type CreditPurpose, type TryOnProvider } from "@/server/contracts";
 import { resultHostsOf } from "@/server/app";
 import { createLedger } from "@/server/ledger";
 import type { fetchImage } from "@/server/net/safe-fetch";
 import { createLiveProvider } from "@/server/providers/live";
-import { requestKey } from "@/server/providers/request-key";
+import { requestKey, type RoundedRequest } from "@/server/providers/request-key";
 import { createFileStore } from "@/server/store/file-store";
 import { sha256Hex, type Store } from "@/server/store/memory-store";
 import type { Clock, Terminal } from "./terminal";
@@ -127,19 +127,53 @@ export function describePerson(personId: string, bytes: Uint8Array | null, sourc
 export interface Cost {
   /** Try-ons in the plan. */
   total: number;
-  /** Try-ons that need a new credit. The rest are already paid for. */
+  /** The most that can be charged: new, refunded, discarded and unsure try-ons. The rest are surely paid for. */
   toPay: number;
+  /**
+   * How many of toPay may already be paid: reserved with no try-on id, because a create may have gone out
+   * before the run stopped. Sending the same Idempotency-Key again costs nothing if it did.
+   * The ledger already counts these as used.
+   */
+  unsure: number;
 }
 
-/** Counts what the ledger has not already paid for. A refunded try-on is free again, so it needs a new credit. */
-export async function costOf(requests: readonly TryOnRequest[], ledger: CreditLedger): Promise<Cost> {
+/**
+ * Counts what may still be charged. A refunded or discarded entry buys a new attempt. A reserved entry with a
+ * try-on id is polled, not bought again; one without may or may not have reached Clothsy.
+ */
+export async function costOf(requests: readonly RoundedRequest[], ledger: CreditLedger): Promise<Cost> {
   const keys = [...new Set(requests.map(requestKey))];
   let toPay = 0;
+  let unsure = 0;
   for (const key of keys) {
     const entry = await ledger.find(key);
-    if (!entry || entry.state === "refunded") toPay++;
+    if (!entry || entry.state === "refunded" || entry.state === "discarded") toPay++;
+    else if (entry.state === "reserved" && entry.tryOnId === null) {
+      toPay++;
+      unsure++;
+    }
   }
-  return { total: keys.length, toPay };
+  return { total: keys.length, toPay, unsure };
+}
+
+export interface Reuse {
+  /** Try-ons in the plan that get a saved picture instead of a new one. */
+  count: number;
+  /** When the oldest of those pictures was made, or null when none is reused. */
+  oldest: string | null;
+}
+
+/** Saved pictures the plan will reuse, so the plan can say how old that evidence is. */
+export async function reuseOf(requests: readonly RoundedRequest[], ledger: CreditLedger): Promise<Reuse> {
+  let count = 0;
+  let oldest: string | null = null;
+  for (const key of new Set(requests.map(requestKey))) {
+    const entry = await ledger.find(key);
+    if (entry?.state !== "spent" || !entry.result) continue;
+    count++;
+    if (oldest === null || Date.parse(entry.result.capturedAt) < Date.parse(oldest)) oldest = entry.result.capturedAt;
+  }
+  return { count, oldest };
 }
 
 const credits = (n: number): string => `${n} ${n === 1 ? "credit" : "credits"}`;
@@ -159,20 +193,21 @@ export async function moneyLines(input: {
   const mine = summary.byPurpose[purpose];
   const lines: string[] = [];
 
-  const reused = cost.total - cost.toPay;
-  lines.push(
-    reused === 0
-      ? `Cost: ${credits(cost.toPay)} for ${cost.total} try-ons.`
-      : `Cost: ${credits(cost.toPay)}. ${reused} of the ${cost.total} try-ons are already paid for and will not be paid again.`,
-  );
+  const paid = cost.total - cost.toPay;
+  if (cost.toPay === 0) lines.push(`Cost: 0 credits. All ${cost.total} try-ons are already paid for, so nothing will be spent.`);
+  else if (paid === 0) lines.push(`Cost: ${credits(cost.toPay)} for ${cost.total} try-ons.`);
+  else lines.push(`Cost: ${credits(cost.toPay)}. ${paid} of the ${cost.total} try-ons are already paid for and will not be paid again.`);
+  if (cost.unsure > 0) lines.push(`${cost.unsure} of these may already be paid. If so, Clothsy charges nothing more.`);
   if (settings.budget === null) {
     lines.push(`Credits: no budget is set, so nothing can be spent.`);
     stoppers.push("No credit budget is set. Add LIVE_CREDIT_BUDGET=100 to the environment.");
   } else {
     lines.push(`Credits: ${summary.used} of ${summary.budget} used, ${summary.left} left. For "${purpose}": ${mine.used} of ${mine.planned} used.`);
+    // Unsure try-ons are already counted as used, so only the rest must still fit in the budget.
+    const needed = cost.toPay - cost.unsure;
     const purposeLeft = Math.max(0, mine.planned - mine.used);
-    if (cost.toPay > purposeLeft) stoppers.push(`This needs ${credits(cost.toPay)} but only ${purposeLeft} are left for "${purpose}".`);
-    else if (cost.toPay > summary.left) stoppers.push(`This needs ${credits(cost.toPay)} but only ${summary.left} are left in total.`);
+    if (needed > purposeLeft) stoppers.push(`This needs ${credits(needed)} but only ${purposeLeft} are left for "${purpose}".`);
+    else if (needed > summary.left) stoppers.push(`This needs ${credits(needed)} but only ${summary.left} are left in total.`);
   }
   const hasKey = settings.apiKey !== "";
   lines.push(`Clothsy key present: ${hasKey ? "yes" : "no"}`);
@@ -190,14 +225,19 @@ export const NOT_CONFIRMED = "Not confirmed: ask the organizers whether AI-gener
 
 /**
  * The only way to spend: no stoppers, a person at a terminal, and "yes" typed by hand. Returns true to go on.
- * There is deliberately no flag that skips the question.
+ * There is deliberately no flag that skips the question. When nothing can be charged there is nothing to ask.
  */
-export async function confirmSpend(terminal: Terminal, toPay: number, stoppers: readonly string[]): Promise<boolean> {
+export async function confirmSpend(terminal: Terminal, cost: Cost, stoppers: readonly string[]): Promise<boolean> {
   if (stoppers.length > 0) {
     terminal.out("");
     terminal.out("Stopped before spending anything:");
     for (const s of stoppers) terminal.out(`  - ${s}`);
     return false;
+  }
+  if (cost.toPay === 0) {
+    terminal.out("");
+    terminal.out("Nothing will be spent, so there is nothing to confirm.");
+    return true;
   }
   if (!terminal.interactive) {
     terminal.out("");
@@ -205,7 +245,7 @@ export async function confirmSpend(terminal: Terminal, toPay: number, stoppers: 
     return false;
   }
   terminal.out("");
-  const answer = await terminal.ask(`Type yes to spend ${credits(toPay)}: `);
+  const answer = await terminal.ask(`Type yes to spend ${cost.unsure > 0 ? "up to " : ""}${credits(cost.toPay)}: `);
   if (answer.trim() !== "yes") {
     terminal.out("Stopped. Nothing was spent.");
     return false;

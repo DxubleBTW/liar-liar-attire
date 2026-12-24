@@ -174,3 +174,9 @@ export function readyEnv(dataDir: string, change: Record<string, string | undefi
 export function toolDeps(input: { terminal: Terminal; clock: Clock; env: Record<string, string | undefined>; fake: FakeClothsy }): ToolDeps {
   return { terminal: input.terminal, clock: input.clock, env: input.env, cwd: process.cwd(), wiring: input.fake.wiring };
 }
+
+
+/** The most polls in any 60-second window that starts at a poll. Clothsy counts polls per minute for the whole account. */
+export function busiestMinute(times: readonly number[]): number {
+  return Math.max(0, ...times.map((start) => times.filter((t) => t >= start && t < start + 60_000).length));
+}

@@ -4,18 +4,20 @@
  * and the ledger makes sure nothing already paid for is paid again.
  */
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { PRODUCTS } from "@/catalog/products";
 import { matrix, progress, verdictCounts } from "@/core/audit";
 import { AuditSchema, type Audit, type Failure, type Run } from "@/core/domain";
-import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, personInfo } from "@/core/people";
+import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, OWN_PHOTO, personInfo } from "@/core/people";
 import { MAX_ROUND } from "@/core/recheck";
 import { createAuditKeys } from "@/server/audit-keys";
 import type { CreditPurpose } from "@/server/contracts";
 import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
 import { garmentInput, titleOf } from "@/server/garments";
-import { createPhotoSource } from "@/server/photos";
+import { createPhotoSource, keepOwnPhoto, ownPhotoFolder } from "@/server/photos";
+import { ImageProblem, prepareUpload } from "@/server/images/prepare";
 import type { RoundedRequest } from "@/server/providers/request-key";
 import { loadPhoto } from "./first-live-test";
 import { confirmSpend, costOf, dateTime, describePerson, isPurpose, moneyLines, openSession, readPhotoSources, reuseOf, type ToolDeps } from "./live-session";
@@ -23,7 +25,7 @@ import { createPollPacer, pollGap } from "./poll-pace";
 import { errorText, redacting, type Terminal } from "./terminal";
 
 const USAGE =
-  'Usage: npm run live-check -- --products a,b --people p1,p2 --repeats 1 --purpose demo --name "..." [--round 2 --baseline <audit id>] [--organizers-approved=yes] [--go]';
+  'Usage: npm run live-check -- --products a,b --people p1,p2 [--photo me=C:\\photos\\me.jpg --photo-consent=yes] --repeats 1 --purpose demo --name "..." [--round 2 --baseline <audit id>] [--organizers-approved=yes] [--go]';
 /** How long one engine step works before we show progress and wait. */
 const STEP_MS = 10_000;
 const MAX_REPEATS = 3;
@@ -43,6 +45,10 @@ export interface LiveCheckPlan {
   baselineId: string | null;
   go: boolean;
   approved: boolean;
+  /** Photos of real people, by person id. */
+  photos: { personId: string; file: string }[];
+  /** The person in each photo is an adult who agreed, and the photo may be used. */
+  consent: boolean;
 }
 
 class WrongInput extends Error {}
@@ -60,6 +66,7 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
     options: {
       products: { type: "string" }, people: { type: "string" }, repeats: { type: "string" }, purpose: { type: "string" },
       name: { type: "string" }, round: { type: "string" }, baseline: { type: "string" }, go: { type: "boolean" }, "organizers-approved": { type: "string" },
+      photo: { type: "string", multiple: true }, "photo-consent": { type: "string" },
     },
     strict: true,
     allowPositionals: false,
@@ -67,8 +74,16 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
   const productIds = list(values.products, "product");
   const unknownProduct = productIds.find((id) => !PRODUCTS.some((p) => p.id === id));
   if (unknownProduct) throw new WrongInput(`There is no product "${unknownProduct}". Choose from: ${PRODUCTS.map((p) => p.id).join(", ")}.`);
-  const personIds = list(values.people, "person");
-  const unknownPerson = personIds.find((id) => !KNOWN_PEOPLE.has(id));
+  const photos = (values.photo ?? []).map((text) => {
+    const [name, ...rest] = text.split("=");
+    const [personId, file] = [`own-${name}`, rest.join("=")];
+    if (!OWN_PHOTO.test(personId) || file === "") throw new WrongInput("Write each photo as --photo name=path. The name is up to 20 small letters or digits, such as me.");
+    return { personId, file };
+  });
+  if (new Set(photos.map((p) => p.personId)).size !== photos.length) throw new WrongInput("Give each photo its own name.");
+  const listed = values.people === undefined && photos.length > 0 ? [] : list(values.people, "person");
+  const personIds = [...listed, ...photos.map((p) => p.personId)];
+  const unknownPerson = listed.find((id) => !KNOWN_PEOPLE.has(id));
   if (unknownPerson) throw new WrongInput(`There is no person "${unknownPerson}". Choose from: ${[...KNOWN_PEOPLE].join(", ")}.`);
   const repeatsText = values.repeats ?? "1";
   if (!/^\d+$/.test(repeatsText) || Number(repeatsText) < 1 || Number(repeatsText) > MAX_REPEATS) throw new WrongInput(`--repeats must be a whole number from 1 to ${MAX_REPEATS}.`);
@@ -83,6 +98,7 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
   return {
     name, productIds, personIds, repeats: Number(repeatsText), purpose, round: Number(roundText), baselineId,
     go: values.go === true, approved: values["organizers-approved"] === "yes",
+    photos, consent: values["photo-consent"] === "yes",
   };
 }
 
@@ -106,6 +122,26 @@ function runLabel(run: Run): string {
     : run.garment.kind === "test-shirt" ? `"${run.garment.id}" test shirt`
     : "plain control shirt";
   return `${garment} on ${personInfo(run.personId).name}, try ${run.repeat}`;
+}
+
+/** Copies the photos of real people next to the saved results, without location data. Returns what is wrong, or null. */
+async function keepPhotos(plan: LiveCheckPlan, folder: string): Promise<string | null> {
+  for (const { personId, file } of plan.photos) {
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await readFile(file));
+    } catch {
+      return `The photo ${file} could not be read. Check the path.`;
+    }
+    try {
+      const prepared = await prepareUpload(bytes);
+      if (!(await keepOwnPhoto(folder, personId, prepared.bytes))) return `There is already another photo called "${personId.slice(4)}". Give this one a new name, such as ${personId.slice(4)}2.`;
+    } catch (error) {
+      if (error instanceof ImageProblem) return `${path.basename(file)}: ${error.message}`;
+      throw error;
+    }
+  }
+  return null;
 }
 
 /** Why the baseline cannot be used, or null when it can. */
@@ -138,7 +174,13 @@ export async function runLiveCheck(args: readonly string[], deps: ToolDeps): Pro
 }
 
 async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnType<typeof openSession>, term: Terminal): Promise<number> {
-  const photos = createPhotoSource({ uploads: null, assets: path.join(deps.cwd, "assets", "people") });
+  const own = ownPhotoFolder(session.settings.dataDir);
+  const photoError = await keepPhotos(plan, own);
+  if (photoError) {
+    term.err(photoError);
+    return 2;
+  }
+  const photos = createPhotoSource({ uploads: null, assets: path.join(deps.cwd, "assets", "people"), own });
   const engine = createEngine({ store: session.store, photos, provider: () => session.provider(), purpose: plan.purpose, now: () => deps.clock.now(), round: plan.round });
   const id = liveAuditId(plan);
   const input: NewAudit = { id, name: plan.name, mode: "live", productIds: plan.productIds, personIds: plan.personIds, repeats: plan.repeats, baselineId: plan.baselineId };
@@ -191,6 +233,10 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
     const photo = await loadPhoto(photos, personId);
     people.set(personId, photo);
     term.out(`  ${describePerson(personId, photo?.bytes ?? null, sources, stoppers)}`);
+  }
+  if (plan.photos.length > 0) {
+    term.out(`  Copies without location data are kept in ${own}. Delete them there. Clothsy keeps what it is sent for up to 35 days.`);
+    if (!plan.consent) stoppers.push("Add --photo-consent=yes if each photo shows an adult who agreed to this try-on, and you may use the photo.");
   }
   term.out("");
   term.out("Products:");

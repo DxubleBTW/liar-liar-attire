@@ -33,6 +33,8 @@ export interface AppOptions {
   liveProvider?: TryOnProvider | null;
   /** Where saved Clothsy results are read from. Defaults to assets/replay. */
   replayFolder?: string;
+  /** Where live-check keeps photos of real people. Without it, the app has none. */
+  ownPhotos?: string;
 }
 
 export interface Limits {
@@ -112,7 +114,7 @@ export function createApp(options: AppOptions): App {
   const { store, env } = options;
   const now = options.now ?? (() => new Date());
   const clock = (): number => now().getTime();
-  const photos = createPhotoSource({ uploads: null });
+  const photos = createPhotoSource({ uploads: null, ...(options.ownPhotos === undefined ? {} : { own: options.ownPhotos }) });
   const apiKey = env.CLOTHSY_API_KEY?.trim() ?? "";
   const budget = budgetOf(env.LIVE_CREDIT_BUDGET);
   // One ledger per store. With live off it is only read and discarded from, never reserved on, so a budget of 0 is safe.

@@ -112,6 +112,7 @@ export async function readPhotoSources(cwd: string): Promise<PhotoSourceLine[]> 
 /** One line per person: who they are and where the photo came from. Adds a stopper when the photo is not the recorded one. */
 export function describePerson(personId: string, bytes: Uint8Array | null, sources: readonly PhotoSourceLine[], stoppers: string[]): string {
   const info = personInfo(personId);
+  if (info.kind === "upload") return `${info.name} (${personId}): a real person.`;
   if (info.kind !== "fictional") return `${info.name} (${personId}): ${info.label}, drawn by this app.`;
   const source = sources.find((s) => s.id === personId);
   if (!source) {

@@ -71,7 +71,7 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
                 <td className="w-32 md:w-44" />
                 {audit.personIds.map((id) => (
                   <th key={id} scope="col" className="px-1.5 pb-3 text-left align-bottom font-normal">
-                    <Image src={photoUrl(id)} alt="" width={96} height={144} className="mb-2 h-16 w-12 object-cover object-[50%_18%]" />
+                    <Image src={photoUrl(id)} unoptimized={personInfo(id).kind === "upload"} alt="" width={96} height={144} className="mb-2 h-16 w-12 object-cover object-[50%_18%]" />
                     <span className="block font-semibold leading-tight">{personInfo(id).name}</span>
                     <span className="text-sm text-soft">{personInfo(id).label}</span>
                   </th>

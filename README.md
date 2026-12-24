@@ -62,17 +62,17 @@ A second AI coding agent wrote two picture generators, A and B, without seeing h
 |---|---|---|---|
 | Test shirt, first run, generator A | 125 of 160 (78%) | 11 of 160 (7%) | 16 of 40 (40%) |
 | Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
-| Test shirt, today, generator B | 181 of 197 (92%) | 11 of 197 (6%) | 2 of 40 (5%) |
+| Test shirt, today, generator B | 165 of 192 (86%) | 21 of 192 (11%) | 2 of 40 (5%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
-| Products, today, generator B | 184 of 198 (93%) | 0 of 198 (0%) | 1 of 40 (3%) |
+| Products, today, generator B | 190 of 199 (95%) | 0 of 199 (0%) | 3 of 40 (8%) |
 
-The rest went to a person. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+The rest went to a person. Scores move with the scenes: the same shirt checker caught 181 of 197 on the set before this one. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
-npx tsx eval/blind.ts shirts 7003 40
-npx tsx eval/blind.ts products 7003 40
+npx tsx eval/blind.ts shirts 7004 40
+npx tsx eval/blind.ts products 7004 40
 ```
 
 ## What the first real try-ons showed
@@ -97,7 +97,7 @@ We may have caused this ourselves. Clothsy asks for a product photo, and we had 
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
 - It does not check sleeves, necklines or collars.
 - It compares trousers and shoes with the original photo, but a change there only leads to a warning.
-- On the test shirt, it often misses a change that is only in the width (21 of 24 missed), the print surface (11 of 27) or the color (12 of 27). Missing or moved squares give most fibs away.
+- On the test shirt, it often misses a change that is only in the width (17 of 23 missed), the print surface (11 of 26) or the color (13 of 28). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
 - It cannot check a length on a photo that ends above the hem.
 - Results on our photo set may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.
@@ -141,6 +141,12 @@ npm run first-live-test -- --organizers-approved=yes --go
 
 To check again after an engine update, run `live-check` with `--round 2 --baseline <audit id>`. It buys new pictures and compares them with the earlier check.
 
+To check your own photo, add it with a name and confirm that the person in it is an adult who agreed. The photo stays on your computer in `.data/own-photos`, apart from the copy that goes to Clothsy.
+
+```bash
+npm run live-check -- --products halfmoon-logo-tee --photo "me=C:\photos\me.jpg" --photo-consent=yes --purpose demo --name "Me"
+```
+
 A credit ledger stands in front of every paid call. It refuses anything over your budget, reuses a result you already paid for, and picks up an interrupted try-on instead of buying it again. [How credits are protected](docs/credits.md) has the details.
 
 ## Put the gate in your shop
@@ -159,6 +165,7 @@ The same answer is available as JSON from `GET /api/gate`. The [API reference](d
 
 - Anyone who has the address of a check can read it. Only the browser that started the check can change a decision or delete it. `live-check` prints a link that gives one browser that right.
 - The sample uses five drawn mannequins.
+- Photos added with `live-check --photo` lose their location data and stay in the data folder. The app never caches them.
 - The **Try one photo** page accepts a photo only after the visitor confirms that they are an adult and agrees. It removes location data, explains what happens to the photo and offers a delete button.
 
 ## Work on the code

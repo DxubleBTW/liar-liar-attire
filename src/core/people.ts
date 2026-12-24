@@ -1,4 +1,4 @@
-/** Who the photo set is. Nobody here is a real person. */
+/** Who the photo set is. Only photos added with live-check --photo show real people, and those stay on one computer. */
 import { MANNEQUINS } from "@/sim/people";
 
 export type PersonKind = "mannequin" | "fictional" | "upload";
@@ -23,5 +23,7 @@ export const DRAWN_PEOPLE: readonly PersonInfo[] = MANNEQUINS.map((m) => person(
 export const FICTIONAL_PEOPLE: readonly PersonInfo[] = ["p1", "p2", "p3", "p4", "p5"].map((id, i) => person(id, `Person ${"ABCDE"[i]}`, "fictional"));
 
 const known = new Map([...DRAWN_PEOPLE, ...FICTIONAL_PEOPLE].map((p) => [p.id, p]));
-export const personInfo = (id: string): PersonInfo => known.get(id) ?? person(id, "Your photo", "upload");
+/** A photo added with live-check --photo. The rest of the id is the name it was given. */
+export const OWN_PHOTO = /^own-[a-z0-9]{1,20}$/;
+export const personInfo = (id: string): PersonInfo => known.get(id) ?? person(id, OWN_PHOTO.test(id) ? `Photo "${id.slice(4)}"` : "Your photo", "upload");
 export const personName = (id: string): string => personInfo(id).name;

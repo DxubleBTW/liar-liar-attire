@@ -126,7 +126,7 @@ Errors: 400 "That picture address is not valid.", 404 "We could not find that pi
 
 ### `GET /api/people/[id]/photo`
 
-The start photo for a drawn mannequin (`m1` to `m5`, drawn in code) or a test photo (`p1` to `p5`, from `assets/people`).
+The start photo for a drawn mannequin (`m1` to `m5`, drawn in code) or a test photo (`p1` to `p5`, from `assets/people`). On the computer where `live-check --photo` ran, it also serves the photos added there (`own-<name>`), with `cache-control: private, no-store`. Anyone who can open the app can see them, so do not copy `own-photos` to a public server.
 
 Success: **200** `image/jpeg`, `cache-control: public, max-age=86400`.
 

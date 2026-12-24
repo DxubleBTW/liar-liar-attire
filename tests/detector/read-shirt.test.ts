@@ -22,7 +22,9 @@ describe("an honest try-on", () => {
       const reading = read(who, [], {}, id);
       expect(changed(reading)).toEqual([]);
       expect(states(reading, "present").length).toBeGreaterThanOrEqual(reading.marks.length * 0.95);
-      expect(reading.findings.every((f) => f.outcome === "ok")).toBe(true);
+      // The fine grid's numbers are too small to read at this size, and we must say so instead of passing them.
+      const unread = reading.findings.filter((f) => f.outcome !== "ok").map((f) => [f.check, f.outcome]);
+      expect(unread).toEqual(id === "grid" ? [["numbers", "unchecked"]] : []);
     }
   });
 
@@ -120,7 +122,7 @@ describe("weak evidence", () => {
   it("checks nothing when there is no test shirt in the picture", () => {
     for (const image of [renderPerson(MANNEQUINS[0]!), createRaster(600, 900, [240, 240, 240, 255])]) {
       const reading = readTestShirt(image, createDesign("blocks"));
-      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(6).fill("unchecked"));
+      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(7).fill("unchecked"));
       expect(reading.findings.every((f) => f.because.length > 10)).toBe(true);
     }
   });

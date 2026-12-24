@@ -28,6 +28,8 @@ export interface PixelMap {
   height: number;
   kind: Uint8Array;
   hue: Float32Array;
+  /** Set by mapContrast: corrected L, a, b per pixel. Patches are then split by color difference instead of hue. */
+  lab?: Float32Array;
 }
 
 /**
@@ -54,8 +56,87 @@ export function mapPixels(image: Raster, light: Rgb): PixelMap {
   return { width, height, kind, hue };
 }
 
+/**
+ * Second way in, for prints whose colors faded or were replaced: anything that stands out from the brightest
+ * surface nearby. It also picks up shadows and background, so it only runs when the first way finds too little.
+ */
+export function mapContrast(image: Raster): PixelMap {
+  const { width, height, data } = image;
+  const size = Math.max(6, Math.round(width / 40));
+  const across = Math.ceil(width / size);
+  const downward = Math.ceil(height / size);
+  const bright = new Float32Array(across * downward * 3);
+  const histogram = new Uint32Array(256);
+  for (let by = 0; by < downward; by++) {
+    for (let bx = 0; bx < across; bx++) {
+      histogram.fill(0);
+      let n = 0;
+      const each = (visit: (p: number) => void): void => {
+        for (let y = by * size; y < Math.min(height, (by + 1) * size); y++) for (let x = bx * size; x < Math.min(width, (bx + 1) * size); x++) visit((y * width + x) * 4);
+      };
+      each((p) => {
+        histogram[data[p + 1]!]!++;
+        n++;
+      });
+      let cut = 255;
+      for (let left = n * 0.2; cut > 0 && left > 0; cut--) left -= histogram[cut]!;
+      const sum = [0, 0, 0];
+      let used = 0;
+      each((p) => {
+        if (data[p + 1]! < cut) return;
+        for (let c = 0; c < 3; c++) sum[c]! += toLinear(data[p + c]!);
+        used++;
+      });
+      for (let c = 0; c < 3; c++) bright[(by * across + bx) * 3 + c] = sum[c]! / Math.max(1, used);
+    }
+  }
+  // A patch can fill a whole block, so each block borrows the brightest neighbor.
+  const white = new Float32Array(bright.length);
+  for (let by = 0; by < downward; by++) {
+    for (let bx = 0; bx < across; bx++) {
+      let best = -1;
+      let from = 0;
+      for (let y = Math.max(0, by - 1); y <= Math.min(downward - 1, by + 1); y++) {
+        for (let x = Math.max(0, bx - 1); x <= Math.min(across - 1, bx + 1); x++) {
+          const k = (y * across + x) * 3;
+          if (bright[k + 1]! > best) {
+            best = bright[k + 1]!;
+            from = k;
+          }
+        }
+      }
+      for (let c = 0; c < 3; c++) white[(by * across + bx) * 3 + c] = Math.max(0.01, bright[from + c]!);
+    }
+  }
+  const kind = new Uint8Array(width * height);
+  const hue = new Float32Array(width * height);
+  const lab = new Float32Array(width * height * 3);
+  for (let y = 0, i = 0; y < height; y++) {
+    const fy = Math.min(downward - 1, Math.max(0, (y + 0.5) / size - 0.5));
+    const y0 = Math.floor(fy);
+    const y1 = Math.min(downward - 1, y0 + 1);
+    for (let x = 0; x < width; x++, i++) {
+      const fx = Math.min(across - 1, Math.max(0, (x + 0.5) / size - 0.5));
+      const x0 = Math.floor(fx);
+      const x1 = Math.min(across - 1, x0 + 1);
+      const light = (c: number): number => {
+        const top = white[(y0 * across + x0) * 3 + c]! * (1 - fx + x0) + white[(y0 * across + x1) * 3 + c]! * (fx - x0);
+        const bottom = white[(y1 * across + x0) * 3 + c]! * (1 - fx + x0) + white[(y1 * across + x1) * 3 + c]! * (fx - x0);
+        return top * (1 - fy + y0) + bottom * (fy - y0);
+      };
+      const p = i * 4;
+      const { L, a, b } = linearToOklab(toLinear(data[p]!) / light(0), toLinear(data[p + 1]!) / light(1), toLinear(data[p + 2]!) / light(2));
+      lab[i * 3] = L;
+      lab[i * 3 + 1] = a;
+      lab[i * 3 + 2] = b;
+      if (Math.hypot(1 - L, a, b) > 0.15) kind[i] = L < 0.4 && Math.hypot(a, b) < 0.08 ? DARK : COLORED;
+    }
+  }
+  return { width, height, kind, hue, lab };
+}
+
 export function findBlobs(image: Raster, map: PixelMap): Blob[] {
-  const { width, height, kind, hue } = map;
+  const { width, height, kind, hue, lab } = map;
   const seen = new Uint8Array(kind.length);
   const stack = new Int32Array(kind.length);
   const minArea = Math.max(24, (width * height) / 40000);
@@ -77,7 +158,9 @@ export function findBlobs(image: Raster, map: PixelMap): Blob[] {
       const here = hue[i]!;
       const visit = (j: number): void => {
         if (seen[j] || kind[j] !== k) return;
-        if (k === COLORED) {
+        if (lab) {
+          if (Math.hypot(lab[i * 3]! - lab[j * 3]!, lab[i * 3 + 1]! - lab[j * 3 + 1]!, lab[i * 3 + 2]! - lab[j * 3 + 2]!) > 0.09) return;
+        } else if (k === COLORED) {
           const d = Math.abs(hue[j]! - here);
           if (Math.min(d, 360 - d) > 14) return;
         }

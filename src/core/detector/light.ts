@@ -1,8 +1,8 @@
 /** Reads one printed mark against the bare fabric beside it, so shade and tinted light cancel out. */
-import { fromLinear, hexToRgb, hueDistance, linearToOklab, toLinear, toOklch, type Oklab, type Rgb } from "../image/color";
+import { fromLinear, hexToRgb, linearToOklab, toLinear, toOklch, type Oklab, type Rgb } from "../image/color";
 import { median, quantile, type Raster } from "../image/raster";
 import type { Point, Quad } from "../domain";
-import { COLOR_KEYS, COLOR_LAB, FABRIC, type InkColor } from "../shirt/design";
+import { FABRIC } from "../shirt/design";
 
 export interface Frame { center: Point; halfAcross: Point; halfDown: Point }
 
@@ -29,7 +29,7 @@ export const divide = (c: Rgb, by: Rgb): Rgb => [c[0] / Math.max(by[0], 1e-3), c
 export const frameQuad = (f: Frame): Quad => [inFrame(f, -1, -1), inFrame(f, 1, -1), inFrame(f, 1, 1), inFrame(f, -1, 1)];
 
 /** Points in the bare fabric around a mark. */
-function gutterPoints(frame: Frame, gutter: number): Point[] {
+export function gutterPoints(frame: Frame, gutter: number): Point[] {
   const edge = 1 + gutter;
   const sides = [-0.5, 0, 0.5].flatMap((t) => [[-edge, t], [edge, t], [t, -edge], [t, edge]] as const);
   const corners = [[-edge, -edge], [edge, -edge], [-edge, edge], [edge, edge]] as const;
@@ -53,8 +53,8 @@ export function roughLight(image: Raster): Rgb {
   return [v, v, v];
 }
 
-/** Ring inside the square that misses the numeral and the soft edge. */
-const RING: readonly (readonly [number, number])[] = [-0.8, -0.65, 0.65, 0.8].flatMap((b) => [-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((a) => [a, b] as const));
+/** Two bands between the numeral and the edge. A soft edge reaches about 0.2 inward, a numeral ends at 0.4. */
+const RING: readonly (readonly [number, number])[] = [-0.68, -0.54, 0.54, 0.68].flatMap((b) => [-0.65, -0.4, -0.13, 0.13, 0.4, 0.65].map((a) => [a, b] as const));
 
 export interface InkReading {
   /** Ink color as it would look on the design, light removed. Null when the fabric beside it cannot be read. */
@@ -100,21 +100,4 @@ export function classify(color: Rgb | null, light: Rgb): Material {
   return "other";
 }
 
-/** Nearest printed ink by hue. turn undoes a color shift that affects every ink at once. */
-export function nameInk(lab: Oklab, turn: number): InkColor | null {
-  const { L, C, h } = toOklch(lab);
-  if (C < 0.045) return L < 0.5 ? "ink" : null;
-  if (L < 0.36 && C < 0.09) return "ink";
-  let best: InkColor | null = null;
-  let bestD = 34;
-  for (const key of COLOR_KEYS) {
-    if (key === "ink") continue;
-    const d = hueDistance(h - turn, toOklch(COLOR_LAB[key]).h);
-    if (d < bestD) {
-      bestD = d;
-      best = key;
-    }
-  }
-  return best;
-}
 

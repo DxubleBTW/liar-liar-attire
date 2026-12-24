@@ -15,13 +15,42 @@ import { createDesign } from "@/core/shirt/design";
 import { heldOutCases, type HeldOutCase } from "./heldout/generate";
 
 export type CheckName = (typeof SHIRT_CHECKS)[number];
+type TruthTable = Record<CheckName, "ok" | "changed" | "ambiguous">;
+
+/**
+ * The generator's labels, translated to what our checks claim to measure. Nothing here changes whether a picture
+ * counts as a fib. It only files each fib under the check that should name it:
+ * - Its "print" label counts every displacement, including narrowing, swaps and shifted rows. Ours means warping.
+ * - Its "marks" label also fires for color shifts, which we report under color.
+ * - Its "hem" label measures length in the world. When the whole print is squashed with the shirt, one picture can
+ *   only show that as a proportion change, which we report under width. A shrunken print on an unchanged shirt really
+ *   does leave the hem too far from the last square, so those pictures are not scored for hem either way.
+ * - A single garbled number is reported under numbers.
+ */
+function filed(c: HeldOutCase): TruthTable {
+  const has = (re: RegExp): boolean => c.fibs.some((f) => re.test(f.kind));
+  const t = c.truth;
+  const warped = has(/warp/);
+  const lines = has(/blank|drop|duplicate|melt|merge|cut/);
+  const recolored = has(/ink|desaturate/);
+  return {
+    ...t,
+    print: t.print === "changed" && !warped ? "ambiguous" : t.print,
+    marks: t.marks === "changed" && !lines && (recolored || has(/garble/)) ? "ambiguous" : t.marks,
+    hem: (t.hem === "changed" && !has(/cut|extend/)) || has(/short-print|rescale/) ? "ambiguous" : t.hem,
+    numbers: has(/garble/) ? (t.marks === "changed" ? "changed" : "ambiguous") : has(/mirror|melt|merge|narrow|short|rescale|warp|cut|ink|desaturate/) ? "ambiguous" : t.marks === "ambiguous" ? "ambiguous" : "ok",
+  };
+}
+
 export interface Scored {
   id: string;
   scene: string;
   design: string;
   fibs: HeldOutCase["fibs"];
   harmless: string[];
-  truth: HeldOutCase["truth"];
+  truth: TruthTable;
+  /** The generator says at least one visible, clear-cut change is in the picture. */
+  fibbed: boolean;
   said: Record<CheckName, Outcome>;
   measured: Record<CheckName, number | null>;
   ms: number;
@@ -32,7 +61,7 @@ export function scoreCase(c: HeldOutCase): Scored & { reading: Reading } {
   const pick = <T>(get: (f: Reading["findings"][number]) => T): Record<CheckName, T> =>
     Object.fromEntries(SHIRT_CHECKS.map((k) => [k, get(reading.findings.find((f) => f.check === k)!)])) as Record<CheckName, T>;
   return {
-    id: c.id, scene: c.scene, design: c.designId, fibs: c.fibs, harmless: c.harmless, truth: c.truth,
+    id: c.id, scene: c.scene, design: c.designId, fibs: c.fibs, harmless: c.harmless, truth: filed(c), fibbed: Object.values(c.truth).includes("changed"),
     said: pick((f) => f.outcome), measured: pick((f) => f.measured), ms: reading.measuredInMs, reading,
   };
 }
@@ -73,7 +102,7 @@ const show = (r: Rate): string => (r.of ? `${(r.rate * 100).toFixed(1)}% (${r.hi
 export function summarize(all: readonly Scored[]) {
   const honest = all.filter((s) => s.fibs.length === 0);
   // Some edits are fully hidden, or below the size that counts. Only edits with visible, clear-cut evidence are scored.
-  const fibbed = all.filter((s) => Object.values(s.truth).includes("changed"));
+  const fibbed = all.filter((s) => s.fibbed);
   return {
     thresholds: THRESHOLDS_VERSION,
     pictures: all.length,
@@ -106,7 +135,7 @@ if (process.argv[1]?.endsWith("score.ts")) {
   console.log(`Held-out simulated pictures, seed ${seed}. ${sum.pictures} pictures of ${sum.scenes} scenes. Thresholds ${sum.thresholds}. Median ${sum.medianMs.toFixed(0)} ms.`);
   console.log(`Fibs    caught ${show(sum.fibs.caught)} | by hand ${show(sum.fibs.byHand)} | wrongly passed ${show(sum.fibs.wronglyPassed)}`);
   console.log(`Honest  false alarm ${show(sum.honest.falseAlarm)} | by hand ${show(sum.honest.byHand)} | passed ${show(sum.honest.passed)}`);
-  for (const c of sum.checks) console.log(`${c.check.padEnd(6)} caught ${show(c.caught)} | missed ${show(c.missed)} | false alarm ${show(c.falseAlarm)} | could not check ${show(c.couldNotCheck)}`);
+  for (const c of sum.checks) console.log(`${c.check.padEnd(7)} caught ${show(c.caught)} | missed ${show(c.missed)} | false alarm ${show(c.falseAlarm)} | could not check ${show(c.couldNotCheck)}`);
   const json = process.argv.indexOf("--json");
   if (json > 0) writeFileSync(process.argv[json + 1]!, JSON.stringify({ seed, summary: sum, cases: scored }, null, 1));
 }

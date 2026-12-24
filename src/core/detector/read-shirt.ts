@@ -2,34 +2,36 @@
  * The fib detector for the numbered test shirt.
  * We know exactly what was printed, so every difference in the picture has a name and a place.
  */
-import type { CheckId, Finding, Quad, Reading } from "../domain";
+import { SHIRT_CHECKS, type CheckId, type Finding, type Quad, type Reading } from "../domain";
 import { clamp, median, quantile, type Raster } from "../image/raster";
 import { COLOR_LAB, COLOR_KEYS, type InkColor, type ShirtDesign } from "../shirt/design";
 import { colorDistance, toOklch, type Oklab } from "../image/color";
 import { readHem, type HemReading, type HemStart } from "./hem";
-import { lightNear, readMarks, type MarkResult } from "./marks";
+import { lightNear, readMarks, type LineEvent, type MarkResult, type MarksReport } from "./marks";
 import { locate, type Located } from "./locate";
+import { readNumeral } from "./numerals";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "./thresholds";
 
 export function readTestShirt(image: Raster, design: ShirtDesign): Reading {
   const started = performance.now();
   const found = locate(image, design, T.minMarksFound);
-  const marks = found ? readMarks(image, design, found) : [];
-  const findings = found ? judge(image, design, found, marks) : nothingFound();
+  const report = found ? readMarks(image, design, found) : null;
+  const marks = report?.results ?? [];
+  const findings = found && report ? judge(image, design, found, report) : nothingFound();
   return {
     kind: "test-shirt",
     thresholdsVersion: THRESHOLDS_VERSION,
     imageWidth: image.width,
     imageHeight: image.height,
     findings,
-    marks: found
+    marks: report
       ? marks.map(({ id, number, state, quad, colorError, note }) => ({ id, number, state, quad, colorError, note }))
       : design.marks.map(({ id, number }) => ({ id, number, state: "unreadable" as const, quad: null, colorError: null, note: "We could not find the test shirt." })),
     measuredInMs: performance.now() - started,
   };
 }
 
-const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e" };
+const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e", numbers: "marks" };
 
 function unchecked(check: CheckId, headline: string, because: string, extra: Partial<Finding> = {}): Finding {
   return { check, outcome: "unchecked", severity: "none", headline, because, measured: null, expected: null, tolerance: null, unit: UNITS[check]!, confidence: 0, marks: [], regions: [], ...extra };
@@ -37,7 +39,7 @@ function unchecked(check: CheckId, headline: string, because: string, extra: Par
 
 function nothingFound(): Finding[] {
   const because = "Too few of the printed squares could be read to be sure the test shirt is in this picture.";
-  return (["marks", "order", "hem", "width", "print", "color"] as const).map((check) => unchecked(check, HEADLINE_UNCHECKED[check], because));
+  return SHIRT_CHECKS.map((check) => unchecked(check, HEADLINE_UNCHECKED[check], because));
 }
 
 const HEADLINE_UNCHECKED = {
@@ -47,20 +49,23 @@ const HEADLINE_UNCHECKED = {
   width: "We could not check the width.",
   print: "We could not check the print for warping.",
   color: "We could not check the colors.",
+  numbers: "We could not check the small numbers.",
 } as const;
 
-function judge(image: Raster, design: ShirtDesign, found: Located, marks: readonly MarkResult[]): Finding[] {
+function judge(image: Raster, design: ShirtDesign, found: Located, report: MarksReport): Finding[] {
+  const { results: marks, events } = report;
   const readable = marks.filter((m) => m.state !== "hidden" && m.state !== "unreadable");
   const coverage = readable.length / marks.length;
   const seen = marks.filter((m) => m.cell);
   if (seen.length / marks.length < T.minCoverage) return nothingFound();
   return [
     judgeMarks(marks, coverage),
-    judgeOrder(marks, coverage),
-    judgeHem(readHem(image, hemStarts(design, found, marks), design)),
+    judgeOrder(marks, events, found.byShapeOnly, coverage),
+    judgeHem(readHem(image, hemStarts(found, marks), design)),
     judgeWidth(design, found, seen, coverage),
     judgePrint(design, found, seen, coverage),
-    judgeColor(marks, found, coverage),
+    judgeColor(report, found.byShapeOnly, coverage),
+    judgeNumbers(image, design, report),
   ];
 }
 
@@ -103,26 +108,37 @@ function judgeMarks(marks: readonly MarkResult[], coverage: number): Finding {
   };
 }
 
-function judgeOrder(marks: readonly MarkResult[], coverage: number): Finding {
+const LINE_EVENT: Record<LineEvent["what"], (e: LineEvent) => string> = {
+  "closed-up": (e) => `${capital(e.axis)} ${e.line + 1} is gone and its neighbors closed the gap.`,
+  twice: (e) => `${capital(e.axis)} ${e.line + 1} is printed twice.`,
+  moved: (e) => `${capital(e.axis)} ${e.line + 1} moved.`,
+};
+
+function judgeOrder(marks: readonly MarkResult[], events: readonly LineEvent[], byShapeOnly: boolean, coverage: number): Finding {
   const moved = marks.filter((m) => m.state === "moved");
   const placed = marks.filter((m) => m.state === "present" || m.state === "moved").length;
   const base = { measured: moved.length, expected: 0, tolerance: 0, unit: "marks" as const };
-  if (moved.length === 0) {
+  if (byShapeOnly) return unchecked("order", HEADLINE_UNCHECKED.order, "The colors changed too much to tell which square is which.", base);
+  if (moved.length === 0 && events.length === 0) {
     if (coverage < T.minCoverageToPass) return unchecked("order", HEADLINE_UNCHECKED.order, `Only ${placed} of ${marks.length} squares are readable, too few to be sure of their order.`, base);
     return { check: "order", outcome: "ok", severity: "none", headline: "The squares are in the right order.", because: `${placed} squares match the printed color pattern, row by row.`, ...base, confidence: clamp(0.5 + coverage * 0.49, 0, 0.99), marks: [], regions: [] };
   }
-  const mirrored = moved[0]!.note === "The print is mirrored.";
+  const mirrored = moved[0]?.note === "The print is mirrored.";
+  const story = events.slice(0, 2).map((e) => LINE_EVENT[e.what](e)).join(" ");
   return {
-    check: "order", outcome: "changed", severity: moved.length > 2 ? "major" : "minor",
-    headline: mirrored ? "The print is mirrored." : `${count(moved.length, "square")} moved to another place.`,
-    because: mirrored ? "The color pattern reads right to left. The real shirt reads left to right." : `Moved: ${numbers(moved)}. ${moved[0]!.note}`,
-    ...base, confidence: clamp(0.65 + 0.06 * moved.length, 0, 0.97), marks: moved.map((m) => m.id), regions: quads(moved),
+    check: "order", outcome: "changed", severity: moved.length > 2 || events.length > 0 ? "major" : "minor",
+    headline: mirrored ? "The print is mirrored." : moved.length ? `${count(moved.length, "square")} moved to another place.` : story,
+    because: mirrored ? "The color pattern reads right to left. The real shirt reads left to right." : moved.length ? `Moved: ${numbers(moved)}. ${story || moved[0]!.note}` : "The color pattern skips or repeats a line that the real shirt has once.",
+    ...base, confidence: clamp(0.65 + 0.06 * (moved.length + events.length * 3), 0, 0.97), marks: moved.map((m) => m.id), regions: quads(moved),
   };
 }
 
 /** One walk per bare strip between columns, starting level with the lowest square seen beside it. */
-function hemStarts(design: ShirtDesign, { surface, cells, light }: Located, marks: readonly MarkResult[]): HemStart[] {
+function hemStarts({ surface, cells, light, alignment }: Located, marks: readonly MarkResult[]): HemStart[] {
   const seen = marks.filter((m) => m.cell && m.state === "present");
+  // Count rows from the top one we can see. When a row in between vanished, the shirt itself did not grow.
+  const top = seen.reduce((a, b) => (b.cell!.row < a.cell!.row ? b : a), seen[0]!);
+  const printedRow = (row: number): number => (top.cell ? row - top.cell.row + top.mark.row : row + alignment.rowOffset);
   const columns = [...new Set(seen.map((m) => m.cell!.col))].sort((a, b) => a - b);
   return columns.slice(0, -1).flatMap((col, i) => {
     if (columns[i + 1] !== col + 1) return [];
@@ -132,7 +148,7 @@ function hemStarts(design: ShirtDesign, { surface, cells, light }: Located, mark
     const upper = left.cell!.row <= right.cell!.row ? left : right;
     const row = upper.cell!.row;
     const p = surface.at(col + 0.5, row);
-    return [{ p, perRow: surface.slope(col + 0.5, row).perRow, row: upper.mark.row, light: lightNear(cells, row, col + 0.5, light) }];
+    return [{ p, perRow: surface.slope(col + 0.5, row).perRow, row: printedRow(row), light: lightNear(cells, row, col + 0.5, light) }];
   });
 }
 
@@ -148,10 +164,10 @@ const WHY_NO_HEM: Record<HemReading["rays"][number]["stoppedBy"], string> = {
 
 function judgeHem(hem: HemReading): Finding {
   const base = { measured: hem.offBy, expected: 0, tolerance: T.hemRows, unit: "rows" as const };
-  if (hem.offBy === null || hem.complete < 2 || hem.spread > T.hemRows) {
+  if (hem.offBy === null || hem.complete < 2 || hem.spread > T.hemSpread) {
     const reasons = hem.rays.map((r) => r.stoppedBy);
     const main = [...new Set(reasons)].sort((a, b) => reasons.filter((r) => r === b).length - reasons.filter((r) => r === a).length)[0];
-    return unchecked("hem", HEADLINE_UNCHECKED.hem, hem.spread > T.hemRows ? "Different parts of the hem gave different answers." : WHY_NO_HEM[main ?? "nothing"], { tolerance: T.hemRows });
+    return unchecked("hem", HEADLINE_UNCHECKED.hem, hem.spread > T.hemSpread ? "Different parts of the hem gave different answers." : WHY_NO_HEM[main ?? "nothing"], { tolerance: T.hemRows });
   }
   const size = Math.abs(hem.offBy);
   const walked = `${hem.complete} of ${hem.rays.length} lines down the shirt reached the hem band and the edge below it.`;
@@ -182,14 +198,13 @@ function judgeWidth(design: ShirtDesign, { surface }: Located, seen: readonly Ma
   const rows = seen.map((m) => m.cell!.row);
   const [c0, c1, r0, r1] = [Math.min(...cols), Math.max(...cols), Math.min(...rows), Math.max(...rows)];
   if (c1 - c0 < 2 || r1 - r0 < 3) return unchecked("width", HEADLINE_UNCHECKED.width, "We need three neighboring columns and four rows in view to compare width with length.", { tolerance });
-  const ratios: number[] = [];
-  for (let row = r0; row <= r1; row++) {
-    // Fabric turns away at the sides, which squeezes columns there. The widest step faces the camera.
-    let widest = 0;
-    for (let col = c0; col < c1; col++) widest = Math.max(widest, distance(surface.at(col, row), surface.at(col + 1, row)));
-    ratios.push(widest / length(surface.slope((c0 + c1) / 2, row).perRow));
-  }
-  const measured = (median(ratios) / (design.pitchX / design.pitchY) - 1) * 100;
+  // Fabric turns away at the sides and folds in at the waist. Both hide width and neither adds any,
+  // so the widest step and the longest rows are the ones that face the camera.
+  let widest = 0;
+  for (let row = r0; row <= r1; row++) for (let col = c0 + 0.25; col < c1; col += 0.5) widest = Math.max(widest, length(surface.slope(col, row).perCol));
+  const tall: number[] = [];
+  for (let row = r0; row < r1; row += 0.5) tall.push(length(surface.slope((c0 + c1) / 2, row).perRow));
+  const measured = (widest / quantile(tall, 0.85) / (design.pitchX / design.pitchY) / T.widthBias - 1) * 100;
   const size = Math.abs(measured);
   const base = { measured, expected: 0, tolerance, unit: "percent" as const };
   const confidence = strength(size, tolerance, coverage);
@@ -208,36 +223,87 @@ const length = (v: { x: number; y: number }): number => Math.hypot(v.x, v.y);
 const outline = (s: Located["surface"], c0: number, c1: number, r0: number, r1: number): Quad[] => [[s.at(c0 - 0.5, r0 - 0.5), s.at(c1 + 0.5, r0 - 0.5), s.at(c1 + 0.5, r1 + 0.5), s.at(c0 - 0.5, r1 + 0.5)]];
 
 function judgePrint(design: ShirtDesign, { surface }: Located, seen: readonly MarkResult[], coverage: number): Finding {
-  const tolerance = T.printStray;
-  if (seen.length < 12) return unchecked("print", HEADLINE_UNCHECKED.print, "Too few squares are in view to tell warping from a turned body.", { tolerance });
+  if (seen.length < 12 || coverage < T.minCoverageToPass * 0.8) return unchecked("print", HEADLINE_UNCHECKED.print, "Too few squares are in view to tell warping from a turned body.", { tolerance: T.printStray });
   const strays = seen.map((m) => {
     const { col, row, blob } = m.cell!;
-    return { m, stray: distance(surface.at(col, row), blob.center) / length(surface.slope(col, row).perRow) };
+    const pitch = length(surface.slope(col, row).perRow);
+    const p = surface.at(col, row);
+    return { m, dx: (blob.center.x - p.x) / pitch, stray: distance(p, blob.center) / pitch };
   });
-  const measured = quantile(strays.map((s) => s.stray), 0.8);
+  const stray = quantile(strays.map((s) => s.stray), 0.8);
+  const swing = rowSwing(strays, design.cols);
+  const bySwing = swing.size / T.printSwing > stray / T.printStray;
+  const [measured, tolerance, major] = bySwing ? [swing.size, T.printSwing, T.printSwingMajor] : [stray, T.printStray, T.printStrayMajor];
   const base = { measured, expected: 0, tolerance, unit: "ratio" as const };
   const confidence = strength(measured, tolerance, coverage);
   const percent = (measured * 100).toFixed(0);
-  if (measured <= tolerance) return { check: "print", outcome: "ok", severity: "none", headline: "The print lies smoothly.", because: `Squares sit within ${percent} percent of a square's spacing from a smooth surface.`, ...base, confidence, marks: [], regions: [] };
-  const worst = strays.filter((s) => s.stray > tolerance).map((s) => s.m);
+  if (measured <= tolerance) return { check: "print", outcome: "ok", severity: "none", headline: "The print lies smoothly.", because: `Squares sit within ${percent} percent of a square's spacing from where a smooth body would put them.`, ...base, confidence, marks: [], regions: [] };
+  const worst = bySwing ? swing.marks : strays.filter((s) => s.stray > tolerance).map((s) => s.m);
   return {
-    check: "print", outcome: "changed", severity: measured >= T.printStrayMajor ? "major" : "minor",
-    headline: "The print is warped.",
-    because: `Squares stray up to ${percent} percent of their spacing from any smooth surface a body could make.`,
+    check: "print", outcome: "changed", severity: measured >= major ? "major" : "minor",
+    headline: bySwing ? `The print swings sideways around row ${swing.row + 1}.` : "The print is warped.",
+    because: bySwing
+      ? `That row sits ${percent} percent of a square's spacing out of line with the rows above and below it. Folds alone reach about 10.`
+      : `Squares stray up to ${percent} percent of their spacing from any smooth surface a body could make.`,
     ...base, confidence, marks: worst.map((m) => m.id), regions: quads(worst),
+  };
+}
+
+/** The most any whole row steps sideways against its two neighbors. A body bends a print slowly, never row by row. */
+function rowSwing(strays: readonly { m: MarkResult; dx: number }[], cols: number): { size: number; row: number; marks: MarkResult[] } {
+  const rows = [...Map.groupBy(strays, (s) => s.m.cell!.row).entries()]
+    .filter(([, group]) => group.length >= Math.min(3, cols - 1))
+    .map(([line, group]) => ({ line, group, dx: median(group.map((g) => g.dx)) }))
+    .sort((a, b) => a.line - b.line);
+  let best = { size: 0, row: 0, marks: [] as MarkResult[] };
+  for (let i = 1; i + 1 < rows.length; i++) {
+    const [above, here, below] = [rows[i - 1]!, rows[i]!, rows[i + 1]!];
+    if (below.line - above.line !== 2) continue;
+    const size = Math.abs(above.dx - 2 * here.dx + below.dx);
+    if (size > best.size) best = { size, row: here.group[0]!.m.mark.row, marks: here.group.map((g) => g.m) };
+  }
+  return best;
+}
+
+/** The numerals tell us whether small details survive, which decides how far logos and text can be trusted. */
+function judgeNumbers(image: Raster, design: ShirtDesign, { results, softness, side }: MarksReport): Finding {
+  // Beside an arm or a strap, its shadow or edge can cross the number.
+  const hidden = results.filter((m) => m.state === "hidden");
+  const clearOfCover = (m: MarkResult): boolean => hidden.every((h) => Math.max(Math.abs(h.mark.row - m.mark.row), Math.abs(h.mark.col - m.mark.col)) > 1);
+  const usable = results.filter((m) => m.cell && clearOfCover(m) && (m.state === "present" || m.state === "moved") && m.note !== "The print is mirrored.");
+  if (softness > T.softForNumbers || side < T.minSquareForNumbers) {
+    return unchecked("numbers", HEADLINE_UNCHECKED.numbers, side < T.minSquareForNumbers ? `Squares are only ${side.toFixed(0)} pixels wide in this picture, too small to read the numbers in them.` : "The picture is too soft to read the numbers.");
+  }
+  const read = usable.flatMap((m) => {
+    const numeral = readNumeral(image, design, m.mark, m.cell!.blob.quad);
+    return numeral ? [{ m, fit: numeral.own }] : [];
+  });
+  if (read.length < Math.max(6, results.length * T.minCoverage)) return unchecked("numbers", HEADLINE_UNCHECKED.numbers, "Too few squares are in full view to judge the numbers.");
+  const poor = read.filter((r) => r.fit < T.numberFit);
+  const garbled = (poor.length > read.length * T.numbersLost ? poor : poor.filter((r) => {
+    const near = read.filter((o) => o !== r && Math.abs(o.m.mark.row - r.m.mark.row) <= 1 && Math.abs(o.m.mark.col - r.m.mark.col) <= 1);
+    return near.length >= 3 && median(near.map((o) => o.fit)) - r.fit > T.numberDrop;
+  })).map((r) => r.m);
+  const tolerance = Math.floor(read.length * T.numberShare);
+  const base = { measured: read.length - garbled.length, expected: read.length, tolerance, unit: "marks" as const };
+  const share = garbled.length / read.length;
+  if (garbled.length <= tolerance) return { check: "numbers", outcome: "ok", severity: "none", headline: "The small numbers are still readable.", because: garbled.length ? `${read.length - garbled.length} of ${read.length} numbers in view match the shapes we printed. A fold can swallow one or two.` : `All ${read.length} numbers in view match the shapes we printed.`, ...base, confidence: clamp(0.5 + read.length / results.length * 0.4, 0, 0.95), marks: [], regions: [] };
+  return {
+    check: "numbers", outcome: "changed", severity: share > 0.3 ? "major" : "minor",
+    headline: garbled.length === read.length ? "None of the small numbers survived." : `${count(garbled.length, "number")} came out garbled.`,
+    because: `The picture is sharp enough to read them, but ${numbers(garbled)} no longer match${garbled.length === 1 ? "es" : ""} what we printed. Expect small text and logos to suffer too.`,
+    ...base, confidence: clamp(0.55 + share * 0.4, 0, 0.95), marks: garbled.map((m) => m.id), regions: quads(garbled),
   };
 }
 
 const COLOR_NAME: Record<InkColor, string> = { ink: "black", violet: "violet", sky: "blue", green: "green", yellow: "yellow", pink: "pink" };
 
-function judgeColor(marks: readonly MarkResult[], { hueTurn }: Located, coverage: number): Finding {
+function judgeColor({ inks: seen, softness }: MarksReport, byShapeOnly: boolean, coverage: number): Finding {
   const tolerance = T.colorDistance;
-  const usable = marks.filter((m) => m.lab && m.colorError !== null && (m.state === "present" || m.state === "moved"));
+  if (softness > T.softForColor) return unchecked("color", HEADLINE_UNCHECKED.color, "The picture is too soft. White fabric bleeds into every square, which would make any color look faded.", { tolerance });
   const inks = COLOR_KEYS.flatMap((ink) => {
-    const own = usable.filter((m) => m.mark.color === ink);
-    if (own.length < 2) return [];
-    const lab: Oklab = { L: median(own.map((m) => m.lab!.L)), a: median(own.map((m) => m.lab!.a)), b: median(own.map((m) => m.lab!.b)) };
-    return [{ ink, own, lab, off: inkDistance(lab, ink) }];
+    const group = seen[ink];
+    return group ? [{ ink, own: group.marks, lab: group.lab, off: inkDistance(group.lab, ink) }] : [];
   });
   if (inks.length < 4) return unchecked("color", HEADLINE_UNCHECKED.color, "Too few colors had clean white fabric beside them. We compare each color with the fabric next to it.", { tolerance });
   const worst = inks.reduce((a, b) => (b.off > a.off ? b : a));
@@ -253,7 +319,7 @@ function judgeColor(marks: readonly MarkResult[], { hueTurn }: Located, coverage
   return {
     check: "color", outcome: "changed", severity: worst.off >= T.colorDistanceMajor ? "major" : "minor",
     headline: off.length === inks.length ? "Every color shifted." : `${capital(names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!)} shifted.`,
-    because: `${capital(COLOR_NAME[worst.ink])} came out ${describeShift(worst.lab, worst.ink)}. We compared it with the white fabric beside it, so shade and tinted light are already removed.${hueTurn ? " All colors turned the same way." : ""}`,
+    because: `${capital(COLOR_NAME[worst.ink])} came out ${describeShift(worst.lab, worst.ink)}. We compared it with the white fabric beside it, so shade and tinted light are already removed.${byShapeOnly ? " No color is recognizable any more." : ""}`,
     ...base, confidence, marks: affected.map((m) => m.id), regions: quads(affected),
   };
 }

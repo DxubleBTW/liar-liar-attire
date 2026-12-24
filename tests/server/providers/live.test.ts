@@ -131,6 +131,17 @@ describe("live provider: paying once", () => {
     expect(sim.credits).toBe(99);
   });
 
+  it("times a try-on that was picked up again from when it was sent again", async () => {
+    sim.setScenario({ dropConnectionOnce: true });
+    const { provider, ledger, clock } = makeHarness(sim);
+    expect(failureOf(await provider.start(makeRequest())).creditSpent).toBe(true);
+    clock.at += 48 * 60_000;
+    const ticket = ticketOf(await provider.start(makeRequest()));
+    clock.at += 17_000;
+    expect(successOf(await checkUntilDone(provider, ticket)).latencyMs).toBe(17_000);
+    expect(await ledger.find(KEY)).toMatchObject({ attempt: 1, result: { latencyMs: 17_000 } });
+  });
+
   it("a failed try-on that is retried uses attempt 2 and a new idempotency key", async () => {
     sim.setScenario({ finishAs: "failed" });
     const { provider, ledger, clock } = makeHarness(sim);

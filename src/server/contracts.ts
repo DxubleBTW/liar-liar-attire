@@ -96,6 +96,8 @@ export type LedgerEntry = {
   retired?: RetiredAttempt[];
   createdAt: string;
   updatedAt: string;
+  /** When the call that got this try-on's id began. A reservation can be much older if an earlier call was cut off. */
+  sentAt?: string;
 };
 
 export type RetiredAttempt = { attempt: number; purpose: CreditPurpose; tryOnId: string | null };
@@ -133,7 +135,7 @@ export interface CreditLedger {
    * Ties a started try-on to its attempt and returns the entry as it now is. A refunded attempt with no try-on is taken
    * back, because this one was charged after all. When the entry has moved on to another attempt, nothing changes.
    */
-  attachTryOn(key: string, target: { attempt: number; tryOnId: string }): Promise<LedgerEntry>;
+  attachTryOn(key: string, target: { attempt: number; tryOnId: string; sentAt?: string }): Promise<LedgerEntry>;
   settle(key: string, result: NonNullable<LedgerEntry["result"]>): Promise<void>;
   /**
    * Frees a reserved attempt only while the entry is still on target.attempt and holds exactly

@@ -47,11 +47,11 @@ function joinRunning(running: Map<string, Step>, id: string, work: () => Step): 
 }
 
 /**
- * When this attempt began. A retry keeps the first attempt's createdAt, so from attempt 2 on we use
- * updatedAt, which on a reserved entry with a try-on id is the time of attachTryOn.
+ * When this attempt was sent. Entries from before sentAt existed fall back to their own times. A retry keeps
+ * the first attempt's createdAt, so from attempt 2 on that is updatedAt, the time of attachTryOn.
  */
 function attemptStart(entry: LedgerEntry, fallback: number): number {
-  const at = Date.parse(entry.attempt === 1 ? entry.createdAt : entry.updatedAt);
+  const at = Date.parse(entry.sentAt ?? (entry.attempt === 1 ? entry.createdAt : entry.updatedAt));
   return Number.isFinite(at) ? at : fallback;
 }
 
@@ -94,6 +94,7 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
   }
 
   async function send(request: TryOnRequest, entry: LedgerEntry, fresh: boolean): Step {
+    const sentAt = now().toISOString();
     let personImageId: string;
     let garmentImageId: string;
     try {
@@ -119,7 +120,7 @@ export function createLiveProvider(options: LiveProviderOptions): TryOnProvider 
       // Clothsy returns that try-on instead of making a second one.
       return failed(failureFor(error), true);
     }
-    const current = await ledger.attachTryOn(entry.key, { attempt: entry.attempt, tryOnId: created.id });
+    const current = await ledger.attachTryOn(entry.key, { attempt: entry.attempt, tryOnId: created.id, sentAt });
     if (current.result) return fromSaved(current, current.result);
     // The entry only differs when it moved on to a later attempt while this answer was on its way.
     return current.tryOnId === null ? failed(FAILURES.unknown, true) : pending(current.tryOnId);

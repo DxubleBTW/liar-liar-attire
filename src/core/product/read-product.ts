@@ -75,6 +75,8 @@ export const PRODUCT_LIMITS = {
   patchColor: 13,
   /** Smaller shifts of a color boundary occur naturally around folds. */
   bandShift: 3,
+  /** Rows. A line farther away than this is a different design, not a moved one. */
+  bandReach: 12,
   /** OKLab units x 100. Less than this is plain fabric with folds. */
   plain: 5,
 } as const;
@@ -168,7 +170,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
     withNeckband(color, image, before, cal, drawing),
     length,
     judgeOutline(image, before, cal, palette, drawing),
-    judgePrint(cal, sheets, worn, drawing, shift, color.outcome === "changed"),
+    judgePrint(cal, sheets, worn, drawing, shift, color.outcome === "changed", drawing.stripes ? tally(image, cal, drawing, box, stretch) : null),
     outfit,
   ];
   if (drawing.logo) findings.push(judgeLogo(image, cal, drawing, drawing.logo, color.outcome === "changed"));
@@ -422,7 +424,7 @@ function wrongPatch(drawn: Sheet, worn: Sheet, shift: Match | null, logo: Rect |
   return null;
 }
 
-function judgePrint(cal: Calibration, sheets: readonly Sheet[], worn: Sheet, { stripes, logo }: ProductDrawing, shift: Match | null, recolored: boolean): Finding {
+function judgePrint(cal: Calibration, sheets: readonly Sheet[], worn: Sheet, { stripes, logo }: ProductDrawing, shift: Match | null, recolored: boolean, tallied: Tally | null): Finding {
   const drawn = sheets[0]!;
   // A dye change across the whole garment already has a finding of its own.
   const patch = !recolored && sheets.length === 1 ? wrongPatch(drawn, worn, shift, logo) : null;
@@ -439,7 +441,9 @@ function judgePrint(cal: Calibration, sheets: readonly Sheet[], worn: Sheet, { s
   const outside = tiles.filter((t) => !logo || !touches(drawn, t, logo));
   const patterned = outside.filter((t) => contrast(drawn, t) > L.plain);
   const oneBand = patterned.length > 0 && patterned.every(t => t.r === patterned[0]!.r);
-  if (oneBand && sheets.length === 1 && shift && shift.fit > 0.8 && Math.abs(shift.dr) >= L.bandShift) {
+  // Skin at the neck and trousers at the hem would drown the one line there is, so both ends stay out.
+  const band = oneBand && sheets.length === 1 ? bestMatch(drawn, worn, { c: 4, r: 15, w: drawn.cols - 8, h: drawn.rows - 30 }, L.bandReach) : null;
+  if (band && band.fit > 0.8 && Math.abs(band.dr) >= L.bandShift) {
     return finding("print", {
       outcome: "changed", severity: "minor", headline: "The color band moved.",
       because: "The colors meet at a different height than on the product.",
@@ -451,12 +455,16 @@ function judgePrint(cal: Calibration, sheets: readonly Sheet[], worn: Sheet, { s
   if (matches.length < Math.max(3, patterned.length * 0.4)) return unchecked("print", "Too little of the print is in view.", { tolerance: L.tilesAgree });
   const bad = matches.filter((x) => x.m.fit < L.tileFit);
   const agree = 1 - bad.length / matches.length;
-  const counted = stripes && sheets.length === 1 ? countStripes(worn) : null;
-  const wrongCount = counted !== null && stripes !== null && counted !== stripes && Math.abs(counted - stripes) <= stripes;
+  const counted = tallied?.counted ?? null;
+  const wrongCount = tallied !== null && counted !== null && stripes !== null && (counted < tallied.fewest || counted > stripes) && counted <= stripes * 2;
   const base = { measured: agree, expected: 1, tolerance: L.tilesAgree, confidence: clamp(0.5 + Math.abs(agree - L.tilesAgree), 0, 0.95) };
   const cluster = bad.some(({ t }) => bad.filter(({ t: other }) => Math.abs(t.c - other.c) + Math.abs(t.r - other.r) === size).length >= 2);
   if (agree >= L.tilesAgree && !wrongCount && !cluster) {
-    return finding("print", { outcome: "ok", severity: "none", headline: stripes ? `All ${stripes} stripes are there.` : "The print matches the product.", because: `Laid flat, ${matches.length - bad.length} of ${matches.length} areas of the print line up with the product drawing.`, regions: [], ...base });
+    const lined = `Laid flat, ${matches.length - bad.length} of ${matches.length} areas of the print line up with the product drawing.`;
+    const good = (headline: string, because: string): Finding => finding("print", { outcome: "ok", severity: "none", headline, because, regions: [], ...base });
+    if (!stripes) return good("The print matches the product.", lined);
+    if (counted === stripes) return good(`All ${stripes} stripes are there.`, `We counted them from shoulder to hem. ${lined}`);
+    return good("The stripes we could compare line up.", counted === null ? `${lined} We could not count every stripe, so count them yourself.` : `${lined} The raised hem hides the rest of the ${stripes}.`);
   }
   return finding("print", {
     outcome: "changed", severity: wrongCount || agree < L.tilesAgree / 2 ? "major" : "minor",
@@ -492,6 +500,19 @@ function judgePlain(cal: Calibration, worn: Sheet, tiles: readonly Window[]): Fi
 
 const colorOnly = (lab: Float32Array): Float32Array => lab.map((v, i) => (i % 3 === 0 && !Number.isNaN(v) ? 0 : v));
 
+/** Stripes seen on the person, and the fewest an honest garment with this hem can show. */
+interface Tally { counted: number | null; fewest: number }
+
+/** Counts down to the hem as it was drawn. A longer garment may carry its stripes along, a shorter one may cut some off or squeeze them all in. */
+function tally(image: Raster, cal: Calibration, drawing: ProductDrawing, box: Parameters<typeof wornSheet>[2], stretch: number): Tally {
+  const down = (y: number): number => BODY.shoulderY + (y - BODY.shoulderY) * stretch;
+  // Stop well above the hem: it may sit a little high, and the trousers under it are no stripe.
+  const full = { ...box, top: Math.min(box.top, down(box.top)), bottom: down(drawing.hemY) - 56 };
+  const whole = drawing.stripes ?? 0;
+  const cut = stretch < 1 ? countStripes(drawnSheet(drawing.flat, drawing.scale, full)) : whole;
+  return { counted: countStripes(wornSheet(image, cal, full)), fewest: Math.min(whole, cut ?? 0) };
+}
+
 /** Counts dark bands down three lines near the middle. All must agree, or we do not claim a number. */
 function countStripes(worn: Sheet): number | null {
   const counts = [0.35, 0.5, 0.65].map((t) => {
@@ -509,7 +530,8 @@ function countStripes(worn: Sheet): number | null {
         n++;
       } else if (dark && v > lo + (hi - lo) * 0.62) dark = false;
     }
-    return n;
+    // A dark end may be a stripe or whatever comes after the garment.
+    return dark ? null : n;
   });
   return counts[0] !== null && counts.every((c) => c === counts[0]) ? counts[0]! : null;
 }

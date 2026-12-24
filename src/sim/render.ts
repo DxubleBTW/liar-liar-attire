@@ -145,7 +145,9 @@ function dress(m: Mannequin, garment: FlatGarment, places: readonly Place[], pit
   }
 
   // torso
-  const hemPx = top + (BODY.hemY - SLEEVE.shoulder[1]) * scale * squash + 14;
+  // A drawing taller than the usual canvas is a longer garment.
+  const longer = Math.max(0, garment.raster.height / garment.scale - CANVAS.height);
+  const hemPx = top + (BODY.hemY + longer - SLEEVE.shoulder[1]) * scale * squash + 14;
   for (let y = Math.floor(top - 40 * scale); y < Math.min(out.height, hemPx + 4); y++) {
     const cx = body.centerAt(y);
     const radius = radiusAt(y);

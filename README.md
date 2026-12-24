@@ -10,7 +10,7 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we made 25 Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below, and eight of the pictures are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we made 29 Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below, and eight of the pictures are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -46,7 +46,7 @@ Open http://localhost:3000 and select **Open the sample check**.
 A one-minute tour:
 
 1. Drag the tape across the shirt on the home page. Three squares are wrong.
-2. Open the sample check. It holds 30 previews, 18 safe, 3 with a warning and 9 held back, compared with an earlier check.
+2. Open the sample check. It holds 30 previews, 19 safe, 2 with a warning and 9 held back, compared with an earlier check.
 3. Open the Orchard Check Top on Mannequin 4. The page shows both pictures, the changed areas, the reason and what to do next.
 4. Open the sample shop and look at the same top. The shop shows the product photo instead of the redrawn preview.
 
@@ -79,7 +79,7 @@ npx tsx eval/blind.ts products 7007 40
 
 ## What the first real try-ons showed
 
-Twenty-five pictures are far too few for a score, so read these as examples. Each try-on took 15 to 26 seconds.
+Twenty-nine pictures are far too few for a score, so read these as examples. Each try-on took 15 to 26 seconds.
 
 **Six test shirts.** We put three test-shirt designs on two test photos through the Clothsy API:
 
@@ -116,9 +116,22 @@ Three of them show a real person in a room at home, with their consent. The chec
 | Halfmoon Logo Tee | Put on well | The top was not put on |
 | Harbor Stripe Tee | Put on, but with 10 stripes instead of 11 | The top was not put on |
 
-One mistake caused most of this. In a busy room the checker could not find the shoulders, so it did not notice the skirt and then used it as the ruler for the other two. It now also looks at the chest: when the old top still shows there from side to side, the shirt is not worn as a shirt, and it is never used as a ruler. We also fixed how it files the squares on a turned body, which caused the false color alarm. The three changed numbers still get past it, because they are only about 10 pixels wide in that picture. Without a ruler the two tops now go to a person, so the lost stripe is not caught by the checker itself yet.
+One mistake caused most of this. In a busy room the checker could not find the shoulders, so it did not notice the skirt and then used it as the ruler for the other two. It now also looks at the chest: when the old top still shows there from side to side, the shirt is not worn as a shirt, and it is never used as a ruler. We also fixed how it files the squares on a turned body, which caused the false color alarm. The three changed numbers still get past it, because they are only about 10 pixels wide in that picture. Without a ruler, the checker could only pass the two tops on to a person.
 
 The other four are new products on the two test photos. The checker called three of them 9 to 12 percent too short and sent one to a person. The colors and prints looked right to us, and we could not judge the length by eye.
+
+**Four more, with a better test shirt.** We redrew the test shirt so that it looks like a shop photo and sent it for the same person at home. This time it came back worn as a shirt, with all 28 squares in place. Now the checker had a ruler and could judge the two tops from before. Again we saved its verdicts before we looked.
+
+| Picture | What we saw | What the checker said |
+|---|---|---|
+| Test shirt | Worn well. The number 6 reads 9 | All squares in place. It missed the 6 |
+| Harbor Stripe Tee | 10 stripes instead of 11 | 7 percent too long. "All 11 stripes are there", which is false |
+| Halfmoon Logo Tee | Put on well | Warning. It could not check the emblem |
+| Orchard Check Top | The checks are bigger and the hem is higher | By hand. 22 percent too short and the print was redrawn |
+| Boxy Block Tee, Person A | Put on well | By hand. The print was redrawn, which is not true |
+| Everyday Tee, Person C | Darker, with a band where the old hem was | Warning. 13 percent too short |
+
+The false stripe sentence was the worst mistake we found. The checker skipped the count because the length was off, and then named the number anyway. It now counts down to the hem as it was drawn, says "The preview shows 10 stripes. The product has 11.", and never names a number it did not count. On the Boxy Block Tee nothing was redrawn: the line between the two colors sits about 6 percent lower than on the product, and the checker now says that the line moved. We made both fixes on these same pictures, so they are examples and not a score.
 
 ## What it cannot see
 

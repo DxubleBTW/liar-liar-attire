@@ -51,6 +51,7 @@ const EntrySchema = z.object({
   retired: z.array(RetiredSchema).exactOptional(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  sentAt: z.string().exactOptional(),
 }) satisfies z.ZodType<LedgerEntry>;
 
 const LedgerFileSchema = z
@@ -62,7 +63,7 @@ type LedgerFile = z.infer<typeof LedgerFileSchema>;
 
 const KeySchema = z.string().min(1).max(512);
 const TryOnIdSchema = z.string().min(1);
-const AttachTargetSchema = z.object({ attempt: z.number().int().min(1), tryOnId: TryOnIdSchema });
+const AttachTargetSchema = z.object({ attempt: z.number().int().min(1), tryOnId: TryOnIdSchema, sentAt: z.string().exactOptional() });
 const RefundTargetSchema = z.object({ attempt: z.number().int().min(1), tryOnId: TryOnIdSchema.nullable() });
 
 /** A missing record is an empty ledger. Anything that does not parse stops everything. */
@@ -142,6 +143,7 @@ export function createLedger(records: RecordStore, options: { budget: number; no
           }
           if (entry.tryOnId !== null) entry.attempt += 1;
           delete entry.joined;
+          delete entry.sentAt;
           entry.purpose = purpose;
           entry.state = "reserved";
           entry.tryOnId = null;
@@ -165,7 +167,7 @@ export function createLedger(records: RecordStore, options: { budget: number; no
     },
 
     async attachTryOn(key, rawTarget) {
-      const { attempt, tryOnId } = AttachTargetSchema.parse(rawTarget);
+      const { attempt, tryOnId, sentAt } = AttachTargetSchema.parse(rawTarget);
       return change(key, (file, found, at) => {
         const entry = mustExist(found, key);
         if (entry.attempt !== attempt || entry.tryOnId === tryOnId) return copy(entry);
@@ -178,6 +180,7 @@ export function createLedger(records: RecordStore, options: { budget: number; no
           throw new Error(`Ledger entry ${JSON.stringify(key)} already belongs to try-on ${entry.tryOnId}, not ${tryOnId}.`);
         }
         entry.tryOnId = tryOnId;
+        if (sentAt) entry.sentAt = sentAt;
         entry.state = "reserved";
         entry.updatedAt = at;
         return copy(entry);

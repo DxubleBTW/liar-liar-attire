@@ -149,7 +149,7 @@ export function sampleGarment({ raster, scale }: FlatGarment, gx: number, gy: nu
   const x = Math.floor(fx);
   const y = Math.floor(fy);
   out.fill(0);
-  if (gx < 0 || gy < 0 || gx >= CANVAS.width || gy >= CANVAS.height) return;
+  if (gx < 0 || gy < 0 || gx >= CANVAS.width || fy >= raster.height) return;
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < 2; i++) {
       const sx = x + i;

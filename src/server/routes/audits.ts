@@ -1,0 +1,152 @@
+/** Audits: create, read, run, delete, decide by hand and export. The sample audits can be read and exported only. */
+import { PRODUCTS } from "@/catalog/products";
+import { exportRows } from "@/core/audit";
+import { AuditSchema, cellKey, type Audit } from "@/core/domain";
+import { auditToJson, rowsToCsv } from "@/core/export";
+import { DRAWN_PEOPLE, personName } from "@/core/people";
+import { NewAuditSchema, OverrideInputSchema } from "@/shared/api";
+import type { App } from "@/server/app";
+import { AuditMissing } from "@/server/engine";
+import {
+  apiError, badRequest, clientKey, decodeParam, guarded, json, limit, MESSAGES, noContent, notFound, readJson, safeFileName, wrongOrigin,
+} from "@/server/http";
+import { isName } from "@/server/store/memory-store";
+
+/** How long one advance call works before it replies. */
+export const ADVANCE_MS = 4_000;
+
+/** Audit ids end up in file names, so they must pass the store's name rule as well as the schema. */
+export const isAuditId = (id: string): boolean => AuditSchema.shape.id.safeParse(id).success && isName(id);
+
+export const findAudit = async (app: App, id: string): Promise<Audit | null> => app.sampleAudit(id) ?? (await app.engine.get(id));
+
+const unique = (ids: readonly string[]): boolean => new Set(ids).size === ids.length;
+const isProduct = (id: string): boolean => PRODUCTS.some((p) => p.id === id);
+const isMannequin = (id: string): boolean => DRAWN_PEOPLE.some((p) => p.id === id);
+const productName = (id: string): string => PRODUCTS.find((p) => p.id === id)?.name ?? id;
+
+const badId = (): Response => badRequest("That audit address is not valid.");
+const noAudit = (): Response => notFound("We could not find that audit. It may have been deleted.");
+const readOnly = (): Response => apiError(409, "conflict", MESSAGES.sampleReadOnly);
+const noCell = (): Response => notFound("That product and person are not part of this audit.");
+
+export const createAudit = (app: App) => (request: Request): Promise<Response> =>
+  guarded("POST /api/audits", async () => {
+    const origin = wrongOrigin(request);
+    if (origin) return origin;
+    const limited = limit(app.limits.audits, clientKey(request, app.trustProxy));
+    if (limited) return limited;
+    const body = await readJson(request, NewAuditSchema);
+    if (!body.ok) return body.reply;
+    const input = body.value;
+    if (!unique(input.productIds) || !input.productIds.every(isProduct)) return badRequest("Please pick products from this shop's catalog, each one once.");
+    if (!unique(input.personIds) || !input.personIds.every(isMannequin)) return badRequest("Audits started here can use the drawn mannequins only, each one once.");
+    if (input.baselineId !== null && !(isAuditId(input.baselineId) && (await findAudit(app, input.baselineId)))) {
+      return badRequest("We could not find the earlier audit to compare with.");
+    }
+    const audit = await app.engine.create({
+      name: input.name, mode: input.mode, scenario: input.scenario, productIds: input.productIds, personIds: input.personIds,
+      repeats: input.repeats, control: input.control, baselineId: input.baselineId,
+    });
+    return json({ audit }, 201);
+  });
+
+type IdParams = { id: string };
+
+export const getAudit = (app: App) => (_request: Request, params: Promise<IdParams>): Promise<Response> =>
+  guarded("GET /api/audits/[id]", async () => {
+    const { id } = await params;
+    if (!isAuditId(id)) return badId();
+    const audit = await findAudit(app, id);
+    return audit ? json({ audit }) : noAudit();
+  });
+
+export const deleteAudit = (app: App) => (request: Request, params: Promise<IdParams>): Promise<Response> =>
+  guarded("DELETE /api/audits/[id]", async () => {
+    const origin = wrongOrigin(request);
+    if (origin) return origin;
+    const { id } = await params;
+    if (!isAuditId(id)) return badId();
+    if (app.sampleAudit(id)) return readOnly();
+    await app.engine.remove(id);
+    return noContent();
+  });
+
+export const advanceAudit = (app: App) => (request: Request, params: Promise<IdParams>): Promise<Response> =>
+  guarded("POST /api/audits/[id]/advance", async () => {
+    const origin = wrongOrigin(request);
+    if (origin) return origin;
+    const limited = limit(app.limits.advance, clientKey(request, app.trustProxy));
+    if (limited) return limited;
+    const { id } = await params;
+    if (!isAuditId(id)) return badId();
+    if (app.sampleAudit(id)) return readOnly();
+    try {
+      return json({ audit: await app.engine.advance(id, ADVANCE_MS) });
+    } catch (error) {
+      if (error instanceof AuditMissing) return noAudit();
+      throw error;
+    }
+  });
+
+type OverrideParams = { id: string; key: string };
+
+/** Checks shared by setting and clearing an override. Returns the audit id and cell key, or the reply to send. */
+async function overrideTarget(app: App, request: Request, params: Promise<OverrideParams>): Promise<{ id: string; key: string } | Response> {
+  const origin = wrongOrigin(request);
+  if (origin) return origin;
+  const { id, key: rawKey } = await params;
+  if (!isAuditId(id)) return badId();
+  if (app.sampleAudit(id)) return readOnly();
+  const audit = await app.engine.get(id);
+  if (!audit) return noAudit();
+  const key = decodeParam(rawKey);
+  const cells = audit.productIds.flatMap((productId) => audit.personIds.map((personId) => cellKey(productId, personId)));
+  return cells.includes(key) ? { id, key } : noCell();
+}
+
+const missingAsNotFound = async (work: () => Promise<Audit>): Promise<Response> => {
+  try {
+    return json({ audit: await work() });
+  } catch (error) {
+    if (error instanceof AuditMissing) return noAudit();
+    throw error;
+  }
+};
+
+export const putOverride = (app: App) => (request: Request, params: Promise<OverrideParams>): Promise<Response> =>
+  guarded("PUT /api/audits/[id]/overrides/[key]", async () => {
+    const target = await overrideTarget(app, request, params);
+    if (target instanceof Response) return target;
+    const body = await readJson(request, OverrideInputSchema);
+    if (!body.ok) return body.reply;
+    return missingAsNotFound(() => app.engine.override(target.id, target.key, body.value));
+  });
+
+export const deleteOverride = (app: App) => (request: Request, params: Promise<OverrideParams>): Promise<Response> =>
+  guarded("DELETE /api/audits/[id]/overrides/[key]", async () => {
+    const target = await overrideTarget(app, request, params);
+    if (target instanceof Response) return target;
+    return missingAsNotFound(() => app.engine.override(target.id, target.key, null));
+  });
+
+export const exportAudit = (app: App) => (request: Request, params: Promise<IdParams>): Promise<Response> =>
+  guarded("GET /api/audits/[id]/export", async () => {
+    const { id } = await params;
+    if (!isAuditId(id)) return badId();
+    const format = new URL(request.url).searchParams.get("format") ?? "csv";
+    if (format !== "csv" && format !== "json") return badRequest("Choose csv or json for the export.");
+    const audit = await findAudit(app, id);
+    if (!audit) return noAudit();
+    const rows = exportRows(audit, { product: productName, person: personName });
+    const body = format === "csv" ? rowsToCsv(rows) : auditToJson(audit, rows, app.now().toISOString());
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "content-type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+        "content-disposition": `attachment; filename="${safeFileName(`liar-liar-attire-${audit.id}.${format}`)}"`,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  });

@@ -5,7 +5,10 @@
  *
  * Usage: npx tsx eval/blind.ts <shirts|products> [seed] [scenes] [--json file]
  */
+import { fork } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { fileURLToPath } from "node:url";
 import { PRODUCTS, productRaster } from "@/catalog/products";
 import type { Finding, Outcome, Reading, Verdict } from "@/core/domain";
 import { decide } from "@/core/verdict";
@@ -35,20 +38,22 @@ const said = (findings: readonly Finding[]): Pick<Scored, "said" | "measured"> =
   measured: Object.fromEntries(findings.map((f) => [f.check, f.measured])),
 });
 
-function* shirts(seed: number, scenes: number): Iterable<Scored> {
-  for (const c of shirtCases({ seed, scenes })) {
+type Only = (scene: number) => boolean;
+
+function* shirts(seed: number, scenes: number, only: Only): Iterable<Scored> {
+  for (const c of shirtCases({ seed, scenes, only })) {
     const reading = readTestShirt(c.image, createDesign(c.designId));
     yield { id: c.id, scene: c.scene, what: c.designId, fib: c.fib, isFib: c.isFib, truth: c.truth, conditions: c.conditions, ms: reading.measuredInMs, ...said(reading.findings) };
   }
 }
 
-function* products(seed: number, scenes: number): Iterable<Scored> {
+function* products(seed: number, scenes: number, only: Only): Iterable<Scored> {
   const scale = 0.5;
   const design = createDesign("blocks");
   const garments = PRODUCTS.map((p) => ({ id: p.id, flat: productRaster(p.id, scale), scale, hemY: p.hemY, logo: p.logo, stripes: p.stripes }));
   const rulers = new Map<string, Calibration | null>();
   let shirt: Reading | null = null;
-  for (const c of productCases({ seed, scenes, garments })) {
+  for (const c of productCases({ seed, scenes, garments, only })) {
     if (!rulers.has(c.scene)) {
       rulers.clear();
       shirt = readTestShirt(c.shirt, design, c.before);
@@ -62,7 +67,26 @@ function* products(seed: number, scenes: number): Iterable<Scored> {
 
 const [kind = "shirts"] = process.argv.slice(2);
 const [seed = 7001, scenes = 40] = process.argv.slice(3).filter((a) => /^\d+$/.test(a)).map(Number);
-const all = [...(kind === "products" ? products(seed, scenes) : shirts(seed, scenes))];
+const score = (only: Only): Scored[] => [...(kind === "products" ? products(seed, scenes, only) : shirts(seed, scenes, only))];
+
+/** Scenes do not depend on each other, so several processes each take every n-th one. */
+const WORKERS = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 3), scenes));
+const PART = "BLIND_PART";
+const askWorker = (part: number): Promise<Scored[]> => new Promise((resolve, reject) => {
+  const child = fork(fileURLToPath(import.meta.url), [kind, String(seed), String(scenes)], { env: { ...process.env, [PART]: String(part) } });
+  let cases: Scored[] | null = null;
+  child.on("message", (m) => { cases = m as Scored[]; });
+  child.on("error", reject);
+  child.on("exit", (code) => (code === 0 && cases ? resolve(cases) : reject(new Error(`Part ${part} stopped with code ${code}.`))));
+});
+if (process.env[PART] !== undefined) {
+  const mine = score((scene) => scene % WORKERS === Number(process.env[PART]));
+  await new Promise((sent) => process.send!(mine, sent));
+  process.exit(0);
+}
+const parts = await Promise.all(Array.from({ length: WORKERS }, (_, part) => askWorker(part)));
+const sceneNumber = (s: Scored): number => Number(s.scene.replace(/\D/g, ""));
+const all = parts.flat().sort((a, b) => sceneNumber(a) - sceneNumber(b));
 
 /** Small numbers only matter for small print. Placement needs the original photo, which the shirt scenes do not have. */
 const NEEDS_MORE = new Set(["numbers", "place"]);

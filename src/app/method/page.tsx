@@ -16,7 +16,7 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: string }[] = [
   { check: "marks", looks: "Is every square there, in its own color?", limit: "One missing or repainted square", why: "Squares hidden by an arm or a fold do not count as missing." },
   { check: "order", looks: "Is every square in its own place?", limit: "One square out of place", why: "No two rows of colors match, so a swap shows." },
-  { check: "hem", looks: "Does the shirt end where it should?", limit: `${T.hemRows} rows of squares`, why: "Honest pictures stayed under 0.2 rows, loose bellies and low cameras included." },
+  { check: "hem", looks: "Does the shirt end where it should?", limit: `${T.hemRows} rows of squares`, why: "With no arm in the way, honest pictures stayed under 0.2 rows, loose bellies and low cameras included." },
   { check: "width", looks: "Is the print as wide as it is long?", limit: `${T.widthPercent}% too narrow, ${T.widthPercentStretched}% too wide`, why: "A broad body stretches an honest shirt. A tighter limit would call bigger customers a fib." },
   { check: "print", looks: "Do the squares sit on one smooth surface?", limit: `${pct(T.printStray)} of the gap between squares`, why: "Folds move squares a little. A redrawn print moves them more." },
   { check: "color", looks: "Are the dyes right once we remove the light?", limit: `Color distance ${T.colorDistance}`, why: "The white fabric beside each square tells us the light." },

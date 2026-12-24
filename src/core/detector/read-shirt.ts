@@ -157,11 +157,15 @@ function judgeOrder(marks: readonly MarkResult[], events: readonly LineEvent[], 
 }
 
 /** One walk per bare strip between columns, starting level with the lowest square seen beside it. */
-function hemStarts({ surface, cells, light, alignment }: Located, marks: readonly MarkResult[]): HemStart[] {
+function hemStarts({ surface, cells, light }: Located, marks: readonly MarkResult[]): HemStart[] {
   const seen = marks.filter((m) => m.cell && m.state === "present");
   // Count rows from the top one we can see. When a row in between vanished, the shirt itself did not grow.
-  const top = seen.reduce((a, b) => (b.cell!.row < a.cell!.row ? b : a), seen[0]!);
-  const printedRow = (row: number): number => (top.cell ? row - top.cell.row + top.mark.row : row + alignment.rowOffset);
+  if (seen.length === 0) return [];
+  const top = seen.reduce((a, b) => (b.cell!.row < a.cell!.row ? b : a));
+  const shift = (m: MarkResult): number => m.mark.row - m.cell!.row;
+  // An arm can cut the top row in half and throw it a line off. Then we believe what most squares say.
+  const offset = marks.some((m) => m.state === "hidden") ? Math.round(median(seen.map(shift))) : shift(top);
+  const printedRow = (row: number): number => row + offset;
   const columns = [...new Set(seen.map((m) => m.cell!.col))].sort((a, b) => a - b);
   return columns.slice(0, -1).flatMap((col, i) => {
     if (columns[i + 1] !== col + 1) return [];

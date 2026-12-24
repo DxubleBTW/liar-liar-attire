@@ -113,9 +113,11 @@ function productTruth(s: Setup, g: Garment, view: Frame, reference: Frame,
 const serial = (family: string, scene: number) => family + "-" + String(scene + 1).padStart(4, "0");
 const sceneSeed = (seed: number, i: number) => (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
 
-export function* shirtCases(o: { seed: number; scenes: number }): Iterable<ShirtCase> {
+/** `only` picks scenes by number, so several processes can share one run. Each scene comes out the same either way. */
+export function* shirtCases(o: { seed: number; scenes: number; only?: (scene: number) => boolean }): Iterable<ShirtCase> {
   const offset = Math.floor(seededRandom(o.seed)() * effects.length);
   for (let i = 0; i < o.scenes; i++) {
+    if (o.only && !o.only(i)) continue;
     const scene = serial("shirt", i);
     const designId = (i + o.seed) % 2 ? "grid" : "blocks";
     const design = createDesign(designId);
@@ -136,9 +138,10 @@ export function* shirtCases(o: { seed: number; scenes: number }): Iterable<Shirt
   }
 }
 
-export function* productCases(o: { seed: number; scenes: number; garments: readonly Garment[] }): Iterable<ProductCase> {
+export function* productCases(o: { seed: number; scenes: number; garments: readonly Garment[]; only?: (scene: number) => boolean }): Iterable<ProductCase> {
   if (!o.garments.length) return;
   for (let i = 0; i < o.scenes; i++) {
+    if (o.only && !o.only(i)) continue;
     const scene = serial("product", i);
     const g = o.garments[i % o.garments.length]!;
     const seed = sceneSeed(o.seed ^ 0x724bb3, i), random = seededRandom(seed ^ 0x715e);

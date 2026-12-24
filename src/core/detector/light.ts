@@ -36,6 +36,13 @@ export function gutterPoints(frame: Frame, gutter: number): Point[] {
   return [...sides, ...corners].map(([a, b]) => inFrame(frame, a, b));
 }
 
+/** The same strips, one list per side: left, right, above, below. */
+export function gutterSides(frame: Frame, gutter: number): Point[][] {
+  const edge = 1 + gutter;
+  const along = [-1, -0.5, 0, 0.5, 1];
+  return [-edge, edge].map((a) => along.map((b) => inFrame(frame, a, b))).concat([-edge, edge].map((b) => along.map((a) => inFrame(frame, a, b))));
+}
+
 /** Light beside a mark, assuming most of its surroundings are fabric. Used once, to get a first idea of the light. */
 export function gutterLight(image: Raster, frame: Frame, gutter: number): Rgb | null {
   const colors = gutterPoints(frame, gutter).map((p) => pixelAt(image, p.x, p.y)).filter((c): c is Rgb => c !== null);
@@ -83,6 +90,16 @@ export function readInk(image: Raster, frame: Frame, gutter: number, light: Rgb)
 export function isFabric([r, g, b]: Rgb, tint = 0.075): boolean {
   const lab = linearToOklab(r, g, b);
   return lab.L > 0.66 && Math.hypot(lab.a, lab.b) / lab.L < tint;
+}
+
+/** Warm tint from which a bright patch is skin, not fabric. White fabric in real try-ons stayed under 0.015, very pale skin starts near 0.028. */
+const SKIN_TINT = 0.025;
+
+/** Pale skin is as bright as white fabric. Its middle color over a patch still gives it away, where single points are too noisy. */
+export function looksLikeSkin(patch: readonly Rgb[], light: Rgb): boolean {
+  if (patch.length === 0) return false;
+  const { L, C, h } = toOklch(linearToOklab(...divide(medianRgb(patch), light)));
+  return h > 20 && h < 82 && C / Math.max(L, 0.08) > SKIN_TINT;
 }
 
 export type Material = "fabric" | "ink" | "color" | "skin" | "other" | "outside";

@@ -4,7 +4,7 @@ import { median, type Raster } from "../image/raster";
 import type { MarkReading, MarkState } from "../domain";
 import { COLOR_KEYS, COLOR_LAB, type InkColor, type Mark, type ShirtDesign } from "../shirt/design";
 import type { Palette } from "./align";
-import { classify, divide, frameQuad, gutterPoints, inFrame, isFabric, medianRgb, pixelAt, readInk, type Frame, type Material } from "./light";
+import { classify, divide, frameQuad, gutterPoints, gutterSides, inFrame, isFabric, looksLikeSkin, medianRgb, pixelAt, readInk, type Frame, type Material } from "./light";
 import type { Located, SeenCell } from "./locate";
 import { THRESHOLDS as T } from "./thresholds";
 
@@ -117,7 +117,7 @@ export function readMarks(image: Raster, design: ShirtDesign, found: Located): M
       const own = colorDistance(cell.lab, palette[mark.color]);
       const other = nearestOther(cell.lab, palette, mark.color);
       if (own > T.repainted && (own - other.distance > 6 || own > T.repainted * 2)) {
-        return shapeIsClear ? result("changed", "A different color is printed here.", { ...base, lab: null }) : result("unreadable", "The picture is too soft here to be sure of the color.", { quad: cell.blob.quad });
+        return shapeIsClear ? result("changed", REPAINTED, { ...base, lab: null }) : result("unreadable", "The picture is too soft here to be sure of the color.", { quad: cell.blob.quad });
       }
     }
     if (rows.moved(mark.row)) return result("moved", `Its whole row sits where row ${clampLine(row.at + alignment.rowOffset, design.rows)} should be.`, base);
@@ -195,17 +195,16 @@ function areaRuler({ cells, surface }: Located): (cell: SeenCell) => number {
 
 /** True when the fabric around a mark is not in view either, so something lies on top. */
 function covered(image: Raster, frame: Frame, gutter: number, light: Rgb): boolean {
+  const fabricAt = (points: readonly { x: number; y: number }[]): Rgb[] => points.map((p) => pixelAt(image, p.x, p.y)).filter((c): c is Rgb => c !== null && isFabric(divide(c, light), 0.1));
   const points = gutterPoints(frame, gutter);
-  const fabric = points.filter((p) => {
-    const c = pixelAt(image, p.x, p.y);
-    return c !== null && isFabric(divide(c, light), 0.1);
-  });
-  return fabric.length < points.length * 0.8;
+  if (fabricAt(points).length < points.length * 0.8) return true;
+  // A pale arm passes for fabric point by point, and lies along one side only.
+  return gutterSides(frame, gutter).some((side) => looksLikeSkin(fabricAt(side), light));
 }
 
 /** Two squares that each show the other's color traded places. */
 function tradePlaces(results: MarkResult[], palette: Palette): void {
-  const odd = results.flatMap((r) => (r.state === "changed" && r.cell?.lab && r.note.startsWith("A different") ? [{ r, looks: nearestOther(r.cell.lab, palette, r.mark.color) }] : []));
+  const odd = results.flatMap((r) => (r.state === "changed" && r.cell?.lab && r.note === REPAINTED ? [{ r, looks: nearestOther(r.cell.lab, palette, r.mark.color) }] : []));
   for (const a of odd) {
     const partners = odd.filter((b) => b !== a && b.looks.ink === a.r.mark.color && a.looks.ink === b.r.mark.color);
     const partner = partners.length === 1 ? partners[0] : undefined;
@@ -216,13 +215,14 @@ function tradePlaces(results: MarkResult[], palette: Palette): void {
   }
 }
 
+const REPAINTED = "A different color is printed here.";
 const SHAPE_NOTES = { partial: "Only part of this square is left.", smeared: "Something is printed here, but it is no longer a square.", bridge: "It ran into square " } as const;
 
-/** Beside something that covers the shirt, a damaged outline is far more likely to be its edge or shadow. */
+/** Beside something that covers the shirt, a damaged outline or an odd color is far more likely to be its edge or shadow. */
 function forgiveCovered(results: MarkResult[]): void {
   const hidden = results.filter((r) => r.state === "hidden").map((r) => r.mark);
   for (const r of results) {
-    if (r.state !== "changed" || !(r.note === SHAPE_NOTES.partial || r.note === SHAPE_NOTES.smeared || r.note.startsWith(SHAPE_NOTES.bridge))) continue;
+    if (r.state !== "changed" || !(r.note === REPAINTED || r.note === SHAPE_NOTES.partial || r.note === SHAPE_NOTES.smeared || r.note.startsWith(SHAPE_NOTES.bridge))) continue;
     if (hidden.some((h) => Math.abs(h.row - r.mark.row) <= 1 && Math.abs(h.col - r.mark.col) <= 1)) Object.assign(r, { state: "hidden", note: "Something covers part of it.", cell: null, lab: null });
   }
 }
@@ -266,6 +266,9 @@ function markBridges(image: Raster, design: ShirtDesign, surface: Located["surfa
   }
 }
 
+/** Fewest bare points, out of 16 in a quarter of a square, that show a color we can trust. */
+const MIN_PATCH = 8;
+
 /** Nothing square-shaped was found where this mark belongs. Look at the place itself before saying why. */
 function lookFor(image: Raster, design: ShirtDesign, found: Located, mark: Mark, row: Place, col: Place, shapeIsClear: boolean, result: (state: MarkState, note: string, extra?: Partial<MarkResult>) => MarkResult): MarkResult {
   const { cells, surface, gutter } = found;
@@ -281,12 +284,17 @@ function lookFor(image: Raster, design: ShirtDesign, found: Located, mark: Mark,
   const light = lightNear(cells, row.at, col.at, found.light);
   const seen: Record<Material, number> = { fabric: 0, ink: 0, color: 0, skin: 0, other: 0, outside: 0 };
   const STEPS = [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75];
-  for (const b of STEPS) {
-    for (const a of STEPS) {
-      const p = inFrame(frame, a, b);
-      seen[classify(pixelAt(image, p.x, p.y), light)] += 1 / STEPS.length ** 2;
-    }
-  }
+  const spots = STEPS.flatMap((b) => STEPS.map((a) => {
+    const p = inFrame(frame, a, b);
+    return { a, b, color: pixelAt(image, p.x, p.y) };
+  }));
+  for (const { color } of spots) seen[classify(color, light)] += 1 / spots.length;
+  // An arm can cover one corner only, so we look at the bare part of every quarter by itself.
+  const bare = (x: number, y: number): Rgb[] => spots.filter((s) => s.a * x >= 0 && s.b * y >= 0).map((s) => s.color).filter((c): c is Rgb => classify(c, light) === "fabric");
+  const pale = [-1, 1].some((x) => [-1, 1].some((y) => {
+    const patch = bare(x, y);
+    return patch.length >= MIN_PATCH && looksLikeSkin(patch, light);
+  }));
   if (seen.outside > 0.2) return result("hidden", "It is outside the picture.");
 
   // The nearest marks we did see tell us whether this place is really on the shirt front.
@@ -301,7 +309,7 @@ function lookFor(image: Raster, design: ShirtDesign, found: Located, mark: Mark,
   if (!underCover && faint.lab && mark.color !== "ink" && sameHue(faint.lab, mark.color) && faint.lab.L > COLOR_LAB[mark.color].L - 0.12 && reach <= 2) {
     return result("present", "Found, but the color is very faint.", { quad, lab: faint.clipped ? null : faint.lab, colorError: colorDistance(faint.lab, COLOR_LAB[mark.color]) });
   }
-  if (seen.skin > 0.25) return result("hidden", "Something is in front of it, most likely an arm or hand.", { quad });
+  if (seen.skin > 0.25 || pale) return result("hidden", "Something is in front of it, most likely an arm or hand.", { quad });
   if (inColumn.length < 2 && !besideRow) return result("unreadable", "This side of the shirt turns away from the camera.", { quad });
   if (reach > 2) return result("unreadable", "Too far from the squares we could read to place it.", { quad });
   if (underCover) return result("hidden", "Something covers this part of the shirt.", { quad });

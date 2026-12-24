@@ -38,7 +38,6 @@ export function mapPixels(image: Raster, light: Rgb): PixelMap {
   const { width, height, data } = image;
   const kind = new Uint8Array(width * height);
   const hue = new Float32Array(width * height);
-  const whiteL = linearToOklab(1, 1, 1).L;
   for (let i = 0, p = 0; i < kind.length; i++, p += 4) {
     const { L, a, b } = linearToOklab(toLinear(data[p]!) / light[0], toLinear(data[p + 1]!) / light[1], toLinear(data[p + 2]!) / light[2]);
     const strength = Math.hypot(a, b) / Math.max(L, 0.08);
@@ -47,8 +46,10 @@ export function mapPixels(image: Raster, light: Rgb): PixelMap {
     hue[i] = h;
     const skinLike = h > 22 && h < 78;
     const nearSkin = h >= 78 && h < 84;
-    if (L > 0.16 * whiteL && strength > (skinLike ? 0.3 : nearSkin ? 0.17 : 0.125)) kind[i] = COLORED;
-    else if (L < 0.4 * whiteL) kind[i] = DARK;
+    // Near black, tinted light alone gives ink a hue, so dark pixels need a stronger color to count as one.
+    const darkness = Math.min(1, Math.max(0, (0.42 - L) / 0.17));
+    if (strength > (skinLike ? 0.3 : nearSkin ? 0.17 : 0.125) + 0.2 * darkness) kind[i] = COLORED;
+    else if (L < 0.4) kind[i] = DARK;
   }
   return { width, height, kind, hue };
 }

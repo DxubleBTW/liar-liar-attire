@@ -136,8 +136,8 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
     try {
       const photo = await photos.photo(run.personId);
       if (!photo) return setRun(audit.id, run.id, { status: "failed", finishedAt: startedAt, failure: noPhoto });
-      const garmentImage = await garmentInput(run.garment);
-      const request: RoundedRequest = { personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment), purpose, ...(round === undefined ? {} : { round }) };
+      const garmentImage = await garmentInput(run.garment, run.personId);
+      const request: RoundedRequest = { personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment, run.personId), purpose, ...(round === undefined ? {} : { round }) };
       const progress = await engine.start(request);
       return await record(audit, run, startedAt, progress);
     } catch (error) {

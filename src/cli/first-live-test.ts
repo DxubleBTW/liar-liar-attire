@@ -79,16 +79,16 @@ async function plan(options: { go: boolean; approved: boolean }, deps: ToolDeps,
   }
   term.out("");
   term.out("Garments:");
-  for (const id of FIRST_TEST_DESIGNS) term.out(`  ${id}: ${titleOf(shirt(id))}`);
+  for (const id of FIRST_TEST_DESIGNS) term.out(`  ${id}: ${titleOf(shirt(id), FIRST_TEST_PEOPLE[0])}`);
   term.out("");
 
   const pairs: { designId: DesignId; personId: string; request: TryOnRequest | null }[] = [];
   for (const designId of FIRST_TEST_DESIGNS) {
-    const garmentImage = await garmentInput(shirt(designId));
     for (const personId of FIRST_TEST_PEOPLE) {
+      const garmentImage = await garmentInput(shirt(designId), personId);
       const person = people.get(personId) ?? null;
       const request: TryOnRequest | null = person
-        ? { personId, garment: shirt(designId), repeat: 1, person, garmentImage, title: titleOf(shirt(designId)), purpose: PURPOSE }
+        ? { personId, garment: shirt(designId), repeat: 1, person, garmentImage, title: titleOf(shirt(designId), personId), purpose: PURPOSE }
         : null;
       pairs.push({ designId, personId, request });
     }

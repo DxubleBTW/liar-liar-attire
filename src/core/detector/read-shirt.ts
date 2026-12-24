@@ -85,8 +85,10 @@ function wornAt(design: ShirtDesign, found: Located): Worn {
     const p = found.surface.at(colOf(dx), first);
     return { x: p.x + perRow.x * (row - first), y: p.y + perRow.y * (row - first) };
   };
+  const spots = (rows: readonly number[], cols: readonly number[]): Worn["chest"] => rows.flatMap((gy) => cols.map((dx) => ({ at: at(dx, gy), light: lightNear(found.cells, first, colOf(dx), found.light) })));
   return {
-    chest: [232, 252, 272, 292].flatMap((gy) => [-295, -255, -215, -175, 175, 215, 255, 295].map((dx) => ({ at: at(dx, gy), light: lightNear(found.cells, first, colOf(dx), found.light) }))),
+    chest: spots([232, 252, 272, 292], [-295, -255, -215, -175, 175, 215, 255, 295]),
+    upper: spots([232, 247, 262], [-295, -215, -130, -45, 45, 130, 215, 295]),
     shoulders: at(0, SHOULDERS),
     length: Math.abs(at(0, BODY.hemY).y - at(0, BODY.shoulderY).y),
   };

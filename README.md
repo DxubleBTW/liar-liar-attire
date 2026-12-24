@@ -10,7 +10,7 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought eighteen Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below, and the last six are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we made 25 Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below, and eight of the pictures are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -79,7 +79,7 @@ npx tsx eval/blind.ts products 7006 40
 
 ## What the first real try-ons showed
 
-Eighteen pictures are far too few for a score, so read these as examples. Each try-on took 15 to 23 seconds.
+Twenty-five pictures are far too few for a score, so read these as examples. Each try-on took 15 to 26 seconds.
 
 **Six test shirts.** We put three test-shirt designs on two test photos through the Clothsy API:
 
@@ -105,6 +105,20 @@ This was most likely our own doing. Clothsy asks for a product photo, and we had
 The green on the test shirt had come out lighter on both people too, before we tried the green top.
 
 We looked at all six pictures by eye before we trusted the checker. It had missed the navy neckband, it said the emblem had moved when it was stretched, and it could not read the outline of a white shirt on a pale wall. We fixed those three, and the verdicts above are the new ones. The limits were set on these same pictures, so they show what the checker does, not how often it is right.
+
+**Seven more, unseen.** This was the first fair test: the checker was finished and saved before these pictures existed. We wrote down its verdicts, then looked at every picture ourselves.
+
+Three of them show a real person in a room at home, with their consent. The checker was wrong on all three:
+
+| Picture | What we saw | What the checker said |
+|---|---|---|
+| Test shirt | It hangs from the waist like a skirt. The numbers 12, 16 and 28 read 13, 18 and 25 | Could not check where it sits. Two squares have a different color, which is not true |
+| Halfmoon Logo Tee | Put on well | The top was not put on |
+| Harbor Stripe Tee | Put on, but with 10 stripes instead of 11 | The top was not put on |
+
+One mistake caused most of this. In a busy room the checker could not find the shoulders, so it did not notice the skirt and then used it as the ruler for the other two. It now also looks at the chest: when the old top still shows there from side to side, the shirt is not worn as a shirt, and it is never used as a ruler. We also fixed how it files the squares on a turned body, which caused the false color alarm. The three changed numbers still get past it, because they are only about 10 pixels wide in that picture. Without a ruler the two tops now go to a person, so the lost stripe is not caught by the checker itself yet.
+
+The other four are new products on the two test photos. The checker called three of them 9 to 12 percent too short and sent one to a person. The colors and prints looked right to us, and we could not judge the length by eye.
 
 ## What it cannot see
 

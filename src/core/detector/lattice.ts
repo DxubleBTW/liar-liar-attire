@@ -64,9 +64,31 @@ function largestSheet(blobs: readonly Blob[], stepX: number, stepY: number): Cel
       links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol });
     });
   };
+  /** On a turned body one column can be twice as wide as the next. The two squares themselves then say how far apart they should be. */
+  const connectPairs = (axis: "right" | "down"): void => {
+    const next = (l: Link, way: 1 | -1): boolean => (axis === "down" ? Math.sign(l.dRow) === way && l.dCol === 0 : Math.sign(l.dCol) === way && l.dRow === 0);
+    const partner = (i: number, way: 1 | -1): number => {
+      const [side, step] = axis === "right" ? (["across", stepX] as const) : (["down", stepY] as const);
+      const miss = blobs.map((o, j) => {
+        const [x, y] = [way * step * (blobs[i]![side].x + o[side].x) / 2, way * step * (blobs[i]![side].y + o[side].y) / 2];
+        return j === i ? Infinity : Math.hypot(o.center.x - blobs[i]!.center.x - x, o.center.y - blobs[i]!.center.y - y) / Math.hypot(x, y);
+      });
+      const best = miss.indexOf(Math.min(...miss));
+      return best >= 0 && miss[best]! < 0.25 ? best : -1;
+    };
+    blobs.forEach((_, i) => {
+      if (links[i]!.some((l) => next(l, 1))) return;
+      const j = partner(i, 1);
+      if (j < 0 || links[j]!.some((l) => next(l, -1)) || partner(j, -1) !== i) return;
+      const [dRow, dCol] = axis === "down" ? [1, 0] : [0, 1];
+      links[i]!.push({ to: j, dRow, dCol });
+      links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol });
+    });
+  };
   for (const steps of [1, 2, 3]) {
     connect("right", steps);
     connect("down", steps);
+    if (steps === 1) (["right", "down"] as const).forEach(connectPairs);
   }
 
   const place = new Map<number, { row: number; col: number }>();

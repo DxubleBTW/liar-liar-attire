@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { getProduct, productRaster } from "@/catalog/products";
 import type { ProductId } from "@/catalog/types";
 import type { CheckId, Finding, Reading } from "@/core/domain";
+import { locate } from "@/core/detector/locate";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import { shouldersOf } from "@/core/detector/place";
+import { THRESHOLDS } from "@/core/detector/thresholds";
 import type { Raster } from "@/core/image/raster";
 import { calibrate } from "@/core/product/calibrate";
 import { readProduct, type ProductDrawing } from "@/core/product/read-product";
@@ -23,6 +25,27 @@ function slipped(image: Raster, by: number, from: number): Raster {
   const out: Raster = { ...before, data: new Uint8ClampedArray(before.data) };
   const row = image.width * 4;
   for (let y = from; y < image.height; y++) out.data.set(image.data.subarray((y - by) * row, (y - by + 1) * row), y * row);
+  return out;
+}
+/** The skirt we really got: the old top down to the waist, and below it the shirt from just above its first printed row. */
+function asSkirt(image: Raster, by: number): Raster {
+  const [out, row] = [{ ...before, data: new Uint8ClampedArray(before.data) }, image.width * 4];
+  const design = createDesign("blocks");
+  const { surface, cells } = locate(image, design, THRESHOLDS.minMarksFound)!;
+  const first = Math.min(...cells.map((c) => c.row));
+  const waist = Math.round(surface.at(1.5, first).y - surface.slope(1.5, first).perRow.y * 0.6);
+  for (let y = waist; y + by < image.height; y++) out.data.set(image.data.subarray(y * row, (y + 1) * row), (y + by) * row);
+  return out;
+}
+/** Puts a ceiling hatch, a rim, a door and a painted wall behind the person, as in a real room. The person and their clothes stay as they are. */
+function busyRoom(image: Raster): Raster {
+  const out: Raster = { ...image, data: new Uint8ClampedArray(image.data) };
+  const isWall = (p: number): boolean => [0, 1, 2].every((c) => Math.abs(image.data[p + c]! - before.data[p + c]!) < 8 && Math.abs(before.data[p + c]! - before.data[8 + c]!) < 26);
+  const things = [[0.12, 0, 0.88, 0.2, [92, 70, 52]], [0, 0.22, 1, 0.26, [240, 238, 232]], [0.55, 0.3, 0.95, 0.98, [205, 200, 190]], [0, 0.26, 0.55, 0.9, [40, 88, 130]]] as const;
+  for (const [x0, y0, x1, y1, color] of things) for (let y = Math.floor(y0 * image.height); y < y1 * image.height; y++) for (let x = Math.floor(x0 * image.width); x < x1 * image.width; x++) {
+    const p = (y * image.width + x) * 4;
+    if (isWall(p)) out.data.set(color, p);
+  }
   return out;
 }
 function repainted(image: Raster, fromShare: number): Raster {
@@ -44,6 +67,32 @@ describe("where the shirt sits", () => {
     const by = Math.round(image.height * 0.24);
     const reading = readTestShirt(slipped(image, by, Math.round(image.height * from)), createDesign(id), before);
     expect(of(reading, "place")).toMatchObject({ outcome: "changed", severity: "major", headline: "The shirt is not worn as a shirt." });
+  });
+
+  // Our first photo of a real person at home: a door and a ceiling behind them, and the shirt came back as a skirt.
+  it("is wrong in a busy room too, when the chest still shows the old top", () => {
+    const image = worn("blocks");
+    const design = createDesign("blocks");
+    const [room, low] = [busyRoom(before), busyRoom(asSkirt(image, Math.round(image.height * 0.2)))];
+    expect(shouldersOf(room, room.width / 2)).toBeNull();
+    const reading = readTestShirt(low, design, room);
+    expect(of(reading, "place")).toMatchObject({ outcome: "changed", severity: "major", headline: "The shirt is not worn as a shirt." });
+    expect(calibrate(low, design, reading)).toBeNull();
+  });
+
+  it("raises no alarm in a busy room when the shirt is worn as it should be", () => {
+    const [room, image] = [busyRoom(before), busyRoom(worn("blocks"))];
+    expect(of(readTestShirt(image, createDesign("blocks"), room), "place").outcome).not.toBe("changed");
+  });
+
+  it("does not take long hair over both sides of the chest for the old top", () => {
+    const hair = (image: Raster): Raster => {
+      const out: Raster = { ...image, data: new Uint8ClampedArray(image.data) };
+      for (const [from, to] of [[0.36, 0.44], [0.56, 0.64]] as const) for (let y = Math.floor(image.height * 0.1); y < image.height * 0.36; y++) for (let x = Math.floor(from * image.width); x < to * image.width; x++) out.data.set([58, 40, 30], (y * image.width + x) * 4);
+      return out;
+    };
+    const [room, image] = [hair(busyRoom(before)), hair(busyRoom(worn("blocks")))];
+    expect(of(readTestShirt(image, createDesign("blocks"), room), "place").outcome).toBe("unchecked");
   });
 
   it("is never guessed without the original photo, and such a shirt is no ruler", () => {

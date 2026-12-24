@@ -58,8 +58,8 @@ async function jpeg(shade: number): Promise<Uint8Array> {
 async function keyOf(saved: Saved): Promise<string> {
   const person = await photos.photo(saved.personId);
   if (!person) throw new Error(`No photo for ${saved.personId}`);
-  const garmentImage = await garmentInput(saved.garment);
-  return requestKey({ personId: saved.personId, garment: saved.garment, repeat: saved.repeat, person, garmentImage, title: titleOf(saved.garment), purpose: "demo" });
+  const garmentImage = await garmentInput(saved.garment, saved.personId);
+  return requestKey({ personId: saved.personId, garment: saved.garment, repeat: saved.repeat, person, garmentImage, title: titleOf(saved.garment, saved.personId), purpose: "demo" });
 }
 
 async function tempFolder(): Promise<string> {

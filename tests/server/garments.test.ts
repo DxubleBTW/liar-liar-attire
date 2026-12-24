@@ -5,10 +5,14 @@ import { PRODUCTS } from "@/catalog/products";
 import { rgbToOklab } from "@/core/image/color";
 import { median } from "@/core/image/raster";
 import { dyeDistance } from "@/core/product/flatten";
+import { createDesign } from "@/core/shirt/design";
+import { readTestShirt } from "@/core/detector/read-shirt";
 import { drawingOf, garmentInput, titleOf } from "@/server/garments";
+import { decodeRaster } from "@/server/images/prepare";
 
-describe.each(PRODUCTS.map((p) => p.id))("the picture of %s", (id) => {
-  const garment = { kind: "product", id } as const;
+const shirt = { kind: "test-shirt", id: "blocks" } as const;
+
+describe.each([...PRODUCTS.map((p) => ({ kind: "product", id: p.id }) as const), shirt])("the picture of $id", (garment) => {
   let sent: { data: Buffer; width: number; height: number };
   beforeAll(async () => {
     const { data, info } = await sharp((await garmentInput(garment)).bytes).raw().toBuffer({ resolveWithObject: true });
@@ -46,5 +50,22 @@ describe.each(PRODUCTS.map((p) => p.id))("the picture of %s", (id) => {
   it("is named the way a shop names a T-shirt", () => {
     expect(titleOf(garment)).toMatch(/T-shirt$/);
     expect(titleOf(garment).length).toBeLessThan(40);
+  });
+});
+
+describe("the picture of the numbered test shirt", () => {
+  it("still reads as the shirt we printed, folds and all", async () => {
+    const raster = await decodeRaster((await garmentInput(shirt)).bytes, 1536);
+    const { findings } = readTestShirt(raster, createDesign("blocks"));
+    for (const check of ["marks", "order", "width", "print", "color", "numbers"]) expect(findings.find((f) => f.check === check)?.outcome, check).toBe("ok");
+    expect(findings.filter((f) => f.outcome === "changed")).toEqual([]);
+  });
+
+  it("stays the flat drawing for the two people whose test shirt is already paid for", async () => {
+    const [mine, theirs] = await Promise.all([garmentInput(shirt, "own-me"), garmentInput(shirt, "p1")]);
+    expect(theirs.hash).not.toBe(mine.hash);
+    expect((await garmentInput(shirt, "p3")).hash).toBe(theirs.hash);
+    expect((await garmentInput(shirt)).hash).toBe(mine.hash);
+    expect(titleOf(shirt, "p1")).toBe("White short-sleeve T-shirt printed with a grid of large numbered colored squares");
   });
 });

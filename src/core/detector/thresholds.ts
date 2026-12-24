@@ -2,7 +2,7 @@
  * Every number that decides an outcome lives here, with its reason.
  * Change a number, change the version: saved audits keep the version they were judged with.
  */
-export const THRESHOLDS_VERSION = "2026-12-24.9";
+export const THRESHOLDS_VERSION = "2026-12-24.10";
 
 export const THRESHOLDS = {
   /** Fewest marks we must recognize before we claim to have found the shirt at all. */

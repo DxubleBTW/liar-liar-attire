@@ -759,15 +759,16 @@ function judge(image: Raster, design: ShirtDesign, found: Found, before: Raster 
 function wornAt(design: ShirtDesign, { placed, results }: Found): Worn {
   const top = results.filter((r): r is StripeResult & { seen: Seen } => r.seen !== null).reduce((a, b) => (b.seen.place < a.seen.place ? b : a));
   const yOf = ({ curve }: Placed, gy: number): number => curve.at(top.seen.place) + curve.slope(top.seen.place) * ((gy - design.originY) / design.pitchY - top.mark.row);
-  const chest = placed.flatMap((p) => {
+  const spots = (from: number, rows: number): Worn["chest"] => placed.flatMap((p) => {
     const whites = p.line.bars.flatMap((b) => (b.white ? [b.white] : []));
     if (whites.length === 0) return [];
     const light = medianRgb(whites);
-    // Every 12 units from under the collar to just above the first stripe.
-    return Array.from({ length: 13 }, (_, i) => ({ at: { x: p.line.x, y: yOf(p, 172 + i * 12) }, light }));
+    return Array.from({ length: rows }, (_, i) => ({ at: { x: p.line.x, y: yOf(p, from + i * 12) }, light }));
   });
   return {
-    chest,
+    // From under the collar to just above the first stripe.
+    chest: spots(172, 13),
+    upper: spots(220, 4),
     shoulders: { x: median(placed.map((p) => p.line.x)), y: median(placed.map((p) => yOf(p, SHOULDERS))) },
     length: median(placed.map((p) => Math.abs(yOf(p, BODY.hemY) - yOf(p, BODY.shoulderY)))),
   };

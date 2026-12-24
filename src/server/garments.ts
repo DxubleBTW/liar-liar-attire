@@ -29,31 +29,44 @@ export function drawingOf(garment: GarmentRef): ProductDrawing {
   return drawing;
 }
 
+/**
+ * On our first real person at home the flat test shirt came back as a skirt, so everyone gets a photo-like one now.
+ * These two were worn well and are paid for. They keep the picture and title they were bought with.
+ */
+const FLAT_SHIRT_PEOPLE: ReadonlySet<string> = new Set(["p1", "p3"]);
+const PHOTO_SHIRTS: Record<string, string> = { blocks: "Colorful squares print T-shirt" };
+const sendsPhoto = (garment: GarmentRef, personId?: string): boolean => garment.kind === "product" || (garment.id in PHOTO_SHIRTS && !(personId && FLAT_SHIRT_PEOPLE.has(personId)));
+
 const TITLES: Record<string, string> = {
   blocks: "White short-sleeve T-shirt printed with a grid of large numbered colored squares",
   grid: "White short-sleeve T-shirt printed with a fine grid of numbered colored squares",
   stripes: "White short-sleeve T-shirt with 13 wide horizontal stripes in different colors",
   plain: "Plain white short-sleeve T-shirt",
 };
-export const titleOf = (garment: GarmentRef): string => (garment.kind === "product" ? getProduct(garment.id).tryOnTitle : (TITLES[garment.id] ?? "White short-sleeve T-shirt"));
+export function titleOf(garment: GarmentRef, personId?: string): string {
+  if (garment.kind === "product") return getProduct(garment.id).tryOnTitle;
+  return (sendsPhoto(garment, personId) ? PHOTO_SHIRTS[garment.id] : TITLES[garment.id]) ?? "White short-sleeve T-shirt";
+}
 
 const inputs = new Map<string, Promise<ImageInput>>();
 /**
- * The picture a shop would send: a photo-like PNG for a product, the flat print on white for a test shirt.
- * Its hash says which try-ons are already paid for. Product pictures are therefore files (npm run build:garments), not redrawn here.
+ * The picture a shop would send: a photo-like PNG, or the flat print on white for the shirts listed above and the other designs.
+ * Its hash says which try-ons are already paid for. Photo-like pictures are therefore files (npm run build:garments), not redrawn here.
  */
-export function garmentInput(garment: GarmentRef): Promise<ImageInput> {
-  let input = inputs.get(garment.id);
+export function garmentInput(garment: GarmentRef, personId?: string): Promise<ImageInput> {
+  const photo = sendsPhoto(garment, personId);
+  const key = `${garment.id} ${photo ? "photo" : "flat"}`;
+  let input = inputs.get(key);
   if (!input) {
-    input = garment.kind === "product" ? readPicture(garment.id) : encodeOnWhite(flat(garment, SEND_SCALE));
-    inputs.set(garment.id, input);
-    input.catch(() => inputs.delete(garment.id));
+    input = photo ? readPicture(garment.kind === "product" ? getProduct(garment.id).id : `test-shirt-${garment.id}`) : encodeOnWhite(flat(garment, SEND_SCALE));
+    inputs.set(key, input);
+    input.catch(() => inputs.delete(key));
   }
   return input;
 }
 
-async function readPicture(id: string): Promise<ImageInput> {
-  const bytes = new Uint8Array(await readFile(path.join(process.cwd(), "assets", "garments", `${getProduct(id).id}.png`)));
+async function readPicture(name: string): Promise<ImageInput> {
+  const bytes = new Uint8Array(await readFile(path.join(process.cwd(), "assets", "garments", `${name}.png`)));
   return { bytes, mime: "image/png", hash: sha256Hex(bytes) };
 }
 

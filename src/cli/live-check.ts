@@ -250,7 +250,7 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
     const person = people.get(run.personId);
     if (!person) continue;
     requests.push({
-      personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment), title: titleOf(run.garment), purpose: plan.purpose, round: plan.round,
+      personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment, run.personId), title: titleOf(run.garment, run.personId), purpose: plan.purpose, round: plan.round,
     });
   }
   const cost = await costOf(requests, session.ledger);

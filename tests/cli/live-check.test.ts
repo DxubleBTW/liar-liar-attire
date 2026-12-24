@@ -238,7 +238,7 @@ describe("replay pack", () => {
     const audit = AuditSchema.parse(await createFileStore(dataDir).records.read("audits", AUDIT_ID));
     for (const run of audit.runs.filter(isDone)) {
       const garment: GarmentRef = run.garment;
-      const progress = await provider.start({ personId: "p1", garment, repeat: run.repeat, person: photo, garmentImage: await garmentInput(garment), title: titleOf(garment), purpose: "demo" });
+      const progress = await provider.start({ personId: "p1", garment, repeat: run.repeat, person: photo, garmentImage: await garmentInput(garment, "p1"), title: titleOf(garment, "p1"), purpose: "demo" });
       if (progress.status !== "finished" || progress.outcome.status !== "success") throw new Error(`no replay for ${garment.id}`);
       const stored = await createFileStore(dataDir).blobs.get(run.state.image);
       expect(Buffer.from(progress.outcome.bytes).equals(Buffer.from(stored?.bytes ?? []))).toBe(true);

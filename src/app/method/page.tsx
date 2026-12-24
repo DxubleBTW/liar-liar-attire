@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PLACE_TOLERANCE } from "@/core/detector/place";
+import { OLD_TOP_SHARE, PLACE_TOLERANCE } from "@/core/detector/place";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "@/core/detector/thresholds";
 import type { CheckId } from "@/core/domain";
 import { OUTFIT_TOLERANCE } from "@/core/product/outfit";
@@ -21,7 +21,7 @@ const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: strin
   { check: "print", looks: "Do the squares sit on one smooth surface?", limit: `${pct(T.printStray)} of the gap between squares`, why: "Folds move squares a little. A redrawn print moves them more." },
   { check: "color", looks: "Are the dyes right once we remove the light?", limit: `Color distance ${T.colorDistance}`, why: "The white fabric beside each square tells us the light." },
   { check: "numbers", looks: "Do the small numbers still say what we printed?", limit: `One clear new number, or more than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses. A fold may swallow a few numbers, but it never turns a 2 into an 8." },
-  { check: "place", looks: "Is it worn as a shirt?", limit: `${PLACE_TOLERANCE}% of its length too low`, why: "A perfect print can still be drawn as a skirt." },
+  { check: "place", looks: "Is it worn as a shirt?", limit: `${PLACE_TOLERANCE}% of its length too low, or the old top still on ${pct(OLD_TOP_SHARE)} of the chest`, why: "A perfect print can still be drawn as a skirt." },
 ];
 const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "place", looks: "Was the top put on at all? An engine can leave the old one on, or hang the new one from the waist", limit: `Old top on ${OLD_TOP_TOLERANCE}% of the chest. The other checks only run after this one` },

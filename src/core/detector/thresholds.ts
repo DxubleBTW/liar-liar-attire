@@ -2,7 +2,7 @@
  * Every number that decides an outcome lives here, with its reason.
  * Change a number, change the version: saved audits keep the version they were judged with.
  */
-export const THRESHOLDS_VERSION = "2026-12-24.3";
+export const THRESHOLDS_VERSION = "2026-12-24.4";
 
 export const THRESHOLDS = {
   /** Fewest marks we must recognize before we claim to have found the shirt at all. */
@@ -21,6 +21,11 @@ export const THRESHOLDS = {
    * 20 degrees, spread over 12 percent either way, so anything tighter would accuse a snug shirt of lying.
    */
   widthPercent: 13,
+  /**
+   * The other way needs far more. A broad body stretches an honest shirt until its print is up to 29 percent wider
+   * than drawn, and calling that a fib would punish bigger customers. So a small widening slips past this check.
+   */
+  widthPercentStretched: 33,
   widthPercentMajor: 22,
   /** We measure the widest step in each row, which reads about 3 percent high even on an honest picture. */
   widthBias: 1.03,

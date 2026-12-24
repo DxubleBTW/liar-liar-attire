@@ -193,11 +193,10 @@ function hemRegions(hem: HemReading): Quad[] {
 }
 
 function judgeWidth(design: ShirtDesign, { surface }: Located, seen: readonly MarkResult[], coverage: number): Finding {
-  const tolerance = T.widthPercent;
   const cols = seen.map((m) => m.cell!.col);
   const rows = seen.map((m) => m.cell!.row);
   const [c0, c1, r0, r1] = [Math.min(...cols), Math.max(...cols), Math.min(...rows), Math.max(...rows)];
-  if (c1 - c0 < 2 || r1 - r0 < 3) return unchecked("width", HEADLINE_UNCHECKED.width, "We need three neighboring columns and four rows in view to compare width with length.", { tolerance });
+  if (c1 - c0 < 2 || r1 - r0 < 3) return unchecked("width", HEADLINE_UNCHECKED.width, "We need three neighboring columns and four rows in view to compare width with length.", { tolerance: T.widthPercent });
   // Fabric turns away at the sides and folds in at the waist. Both hide width and neither adds any,
   // so the widest step and the longest rows are the ones that face the camera.
   let widest = 0;
@@ -206,12 +205,13 @@ function judgeWidth(design: ShirtDesign, { surface }: Located, seen: readonly Ma
   for (let row = r0; row < r1; row += 0.5) tall.push(length(surface.slope((c0 + c1) / 2, row).perRow));
   const measured = (widest / quantile(tall, 0.85) / (design.pitchX / design.pitchY) / T.widthBias - 1) * 100;
   const size = Math.abs(measured);
+  const tolerance = measured < 0 ? T.widthPercent : T.widthPercentStretched;
   const base = { measured, expected: 0, tolerance, unit: "percent" as const };
   const confidence = strength(size, tolerance, coverage);
-  if (size <= tolerance) return { check: "width", outcome: "ok", severity: "none", headline: "The squares kept their shape.", because: `Width against length is within ${size.toFixed(0)} percent of the design.`, ...base, confidence, marks: [], regions: [] };
+  if (size <= tolerance) return { check: "width", outcome: "ok", severity: "none", headline: "The squares kept their shape.", because: size <= T.widthPercent ? `Width against length is within ${size.toFixed(0)} percent of the design.` : `The print is ${size.toFixed(0)} percent wider than drawn. A body can stretch a shirt that much, so this is no fib.`, ...base, confidence, marks: [], regions: [] };
   const narrow = measured < 0;
   return {
-    check: "width", outcome: "changed", severity: size >= T.widthPercentMajor ? "major" : "minor",
+    check: "width", outcome: "changed", severity: size >= tolerance + T.widthPercentMajor - T.widthPercent ? "major" : "minor",
     headline: `The print is ${size.toFixed(0)} percent too ${narrow ? "narrow" : "wide"} for its length.`,
     because: `Squares came out ${narrow ? "taller than they are wide" : "wider than they are tall"}. One picture cannot tell a ${narrow ? "slimmed" : "widened"} body from a ${narrow ? "stretched" : "shortened"} shirt, only that the proportions changed.`,
     ...base, confidence, marks: [], regions: outline(surface, c0, c1, r0, r1),

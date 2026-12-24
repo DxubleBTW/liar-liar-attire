@@ -7,7 +7,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { PRODUCTS, productRaster } from "@/catalog/products";
-import type { Finding, Outcome } from "@/core/domain";
+import type { Finding, Outcome, Reading, Verdict } from "@/core/domain";
+import { decide } from "@/core/verdict";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import { THRESHOLDS_VERSION } from "@/core/detector/thresholds";
 import { calibrate, type Calibration } from "@/core/product/calibrate";
@@ -17,6 +18,7 @@ import { productCases, shirtCases, type Truth } from "./final/generate";
 import { rate, show } from "./rate";
 
 interface Scored {
+  verdict?: Verdict;
   id: string;
   scene: string;
   what: string;
@@ -45,14 +47,16 @@ function* products(seed: number, scenes: number): Iterable<Scored> {
   const design = createDesign("blocks");
   const garments = PRODUCTS.map((p) => ({ id: p.id, flat: productRaster(p.id, scale), scale, hemY: p.hemY, logo: p.logo, stripes: p.stripes }));
   const rulers = new Map<string, Calibration | null>();
+  let shirt: Reading | null = null;
   for (const c of productCases({ seed, scenes, garments })) {
     if (!rulers.has(c.scene)) {
       rulers.clear();
-      rulers.set(c.scene, calibrate(c.shirt, design, readTestShirt(c.shirt, design)));
+      shirt = readTestShirt(c.shirt, design);
+      rulers.set(c.scene, calibrate(c.shirt, design, shirt));
     }
     const drawing = garments.find((g) => g.id === c.productId)!;
     const reading = readProduct({ image: c.image, before: c.before, calibration: rulers.get(c.scene) ?? null }, drawing);
-    yield { id: c.id, scene: c.scene, what: c.productId, fib: c.fib, isFib: c.isFib, truth: c.truth, conditions: c.conditions, ms: reading.measuredInMs, ...said(reading.findings) };
+    yield { verdict: decide({ product: [reading], shirt }).verdict, id: c.id, scene: c.scene, what: c.productId, fib: c.fib, isFib: c.isFib, truth: c.truth, conditions: c.conditions, ms: reading.measuredInMs, ...said(reading.findings) };
   }
 }
 
@@ -60,7 +64,7 @@ const [kind = "shirts"] = process.argv.slice(2);
 const [seed = 7001, scenes = 40] = process.argv.slice(3).filter((a) => /^\d+$/.test(a)).map(Number);
 const all = [...(kind === "products" ? products(seed, scenes) : shirts(seed, scenes))];
 
-/** What the shop would see. Unreadable small numbers alone do not hold a picture back. */
+/** Detector outcomes, independent of the shop verdict. */
 const whole = (s: Scored): "caught" | "by-hand" | "passed" => {
   const outcomes = Object.entries(s.said);
   if (outcomes.some(([, o]) => o === "changed")) return "caught";
@@ -69,7 +73,13 @@ const whole = (s: Scored): "caught" | "by-hand" | "passed" => {
 const fibs = all.filter((s) => s.isFib === true);
 const honest = all.filter((s) => s.fib === null);
 const checks = [...new Set(all.flatMap((s) => Object.keys(s.said)))];
+const verdicts = (cases: Scored[]) => ({
+  safe: cases.filter(c => c.verdict === "safe").length,
+  warn: cases.filter(c => c.verdict === "warn").length,
+  check: cases.filter(c => c.verdict === "check").length,
+});
 const summary = {
+  verdicts: kind === "products" ? { fibs: verdicts(fibs), honest: verdicts(honest) } : null,
   kind, seed, thresholds: THRESHOLDS_VERSION, pictures: all.length, scenes: new Set(all.map((s) => s.scene)).size,
   fibs: { caught: rate(fibs, (s) => whole(s) === "caught"), byHand: rate(fibs, (s) => whole(s) === "by-hand"), wronglyPassed: rate(fibs, (s) => whole(s) === "passed") },
   honest: { falseAlarm: rate(honest, (s) => whole(s) === "caught"), byHand: rate(honest, (s) => whole(s) === "by-hand"), passed: rate(honest, (s) => whole(s) === "passed") },
@@ -84,5 +94,8 @@ console.log(`Blind simulated ${kind}, seed ${seed}. ${summary.pictures} pictures
 console.log(`Fibs    caught ${show(summary.fibs.caught)} | by hand ${show(summary.fibs.byHand)} | wrongly passed ${show(summary.fibs.wronglyPassed)}`);
 console.log(`Honest  false alarm ${show(summary.honest.falseAlarm)} | by hand ${show(summary.honest.byHand)} | passed ${show(summary.honest.passed)}`);
 for (const c of summary.checks) console.log(`${c.check.padEnd(10)} caught ${show(c.caught)} | missed ${show(c.missed)} | false alarm ${show(c.falseAlarm)} | could not check ${show(c.couldNotCheck)}`);
+if (summary.verdicts) for (const [label, counts] of Object.entries(summary.verdicts)) {
+  console.log(`Shop verdicts for ${label}: safe ${counts.safe}, warn ${counts.warn}, check ${counts.check}`);
+}
 const json = process.argv.indexOf("--json");
 if (json > 0) writeFileSync(process.argv[json + 1]!, JSON.stringify({ summary, cases: all }, null, 1));

@@ -21,6 +21,7 @@ export interface Calibration {
   span: { left: number; right: number; top: number; bottom: number };
   /** Checks the test shirt itself failed on this person. A bent ruler must not measure anything. */
   bent: { shape: boolean; color: boolean };
+  widthChange?: number;
   image: Raster;
 }
 
@@ -64,6 +65,7 @@ export function calibrate(image: Raster, design: ShirtDesign, reading: Reading):
       top: design.originY - design.pitchY * 0.5,
       bottom: design.originY + (design.rows - 0.5) * design.pitchY,
     },
+    widthChange: reading.findings.find(f => f.check === "width")?.measured ?? 0,
     bent: { shape: failed("print") || failed("order") || failed("width"), color: failed("color") },
   };
 }

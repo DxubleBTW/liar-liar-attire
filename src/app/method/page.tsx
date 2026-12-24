@@ -1,0 +1,167 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import sources from "../../../assets/people/sources.json";
+import { THRESHOLDS as T, THRESHOLDS_VERSION } from "@/core/detector/thresholds";
+import { FICTIONAL_PEOPLE } from "@/core/people";
+import { PRODUCT_LIMITS as P } from "@/core/product/read-product";
+import { photoUrl } from "@/sample/urls";
+import { CHECK_NAME, VerdictTag } from "@/ui/bits";
+import { percent, RUNS, type Run } from "@/ui/results";
+import { SplitBar, SplitKey } from "@/ui/split-bar";
+import type { CheckId } from "@/core/domain";
+
+export const metadata: Metadata = { title: "How we measure", description: "What we check, the limits we use, how often our checker is wrong, and what it cannot see." };
+
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: string }[] = [
+  { check: "marks", looks: "Is every square there, in its own color?", limit: "One missing or repainted square", why: "Squares hidden by an arm or a fold do not count as missing." },
+  { check: "order", looks: "Is every square in its own place?", limit: "One square out of place", why: "No two rows of colors match, so a swap shows." },
+  { check: "hem", looks: "Does the shirt end where it should?", limit: `${T.hemRows} rows of squares`, why: "Honest pictures stayed under 0.2 rows, loose bellies and low cameras included." },
+  { check: "width", looks: "Is the print as wide as it is long?", limit: `${T.widthPercent}% too narrow, ${T.widthPercentStretched}% too wide`, why: "A broad body stretches an honest shirt. A tighter limit would call bigger customers a fib." },
+  { check: "print", looks: "Do the squares sit on one smooth surface?", limit: `${pct(T.printStray)} of the gap between squares`, why: "Folds move squares a little. A redrawn print moves them more." },
+  { check: "color", looks: "Are the dyes right once we remove the light?", limit: `Color distance ${T.colorDistance}`, why: "The white fabric beside each square tells us the light." },
+  { check: "numbers", looks: "Can we still read the small numbers?", limit: `More than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses. This one never holds a preview back alone." },
+];
+const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
+  { check: "color", looks: "The fabric against your product drawing, with this person's light removed", limit: `Color distance ${P.color}` },
+  { check: "print", looks: "Stripes, checks and repeats, tile by tile, with the garment laid flat again", limit: `${pct(P.tilesAgree)} of tiles must match` },
+  { check: "logo", looks: "The emblem, at the place it should be", limit: `Match of ${P.logoFit} on a scale of -1 to 1` },
+  { check: "length", looks: "Where the hem falls, using the test shirt as the ruler", limit: `${P.length}% of its length` },
+  { check: "silhouette", looks: "How wide the garment is, against the test shirt on the same person", limit: `${P.width}% of its width` },
+];
+const NOT_CHECKED = [
+  "Sleeves, neckline and collar",
+  "Whether it would really fit. We never measure a body",
+  "A garment made a little wider, because broad bodies do that to honest shirts",
+  "A length on a photo that ends above the hem",
+  "The edge of pale fabric in front of a wall of the same shade",
+  "Trousers, skirts, dresses and jackets. This version reads tops",
+];
+
+const TITLE: Record<Run["summary"]["kind"], string> = { shirts: "Test shirt", products: "Real products" };
+
+function RunRow({ run }: { run: Run }) {
+  const { fibs, honest, pictures, scenes, kind } = run.summary;
+  return (
+    <li className="border-t border-line py-7">
+      <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[17rem_1fr_1fr]">
+        <div>
+          <h4 className="text-xl">{TITLE[kind]}</h4>
+          <p className="mt-1 text-[0.95rem] text-soft">{run.note} {pictures} pictures, {scenes} scenes.</p>
+        </div>
+        <div>
+          <p className="mb-1.5">{fibs.caught.of} pictures with a fib</p>
+          <SplitBar label="Pictures with a fib" parts={[{ name: "Caught", rate: fibs.caught, tone: "right" }, { name: "Sent to a person", rate: fibs.byHand, tone: "ask" }, { name: "Missed", rate: fibs.wronglyPassed, tone: "wrong" }]} />
+          <p className="mt-1.5 text-[0.95rem] text-soft">{percent(fibs.wronglyPassed)} got past us ({fibs.wronglyPassed.hits} of {fibs.wronglyPassed.of})</p>
+        </div>
+        <div>
+          <p className="mb-1.5">{honest.passed.of} honest pictures</p>
+          <SplitBar label="Honest pictures" parts={[{ name: "Passed", rate: honest.passed, tone: "right" }, { name: "Sent to a person", rate: honest.byHand, tone: "ask" }, { name: "False alarm", rate: honest.falseAlarm, tone: "wrong" }]} />
+          <p className="mt-1.5 text-[0.95rem] text-soft">{percent(honest.falseAlarm)} false alarms ({honest.falseAlarm.hits} of {honest.falseAlarm.of})</p>
+        </div>
+      </div>
+      <details className="mt-4">
+        <summary className="inline-flex min-h-11 items-center underline underline-offset-4">Every check, with ranges</summary>
+        <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label={`Results per check, ${TITLE[kind]}`}>
+          <table className="w-full min-w-[40rem] text-left tabular-nums">
+            <thead><tr className="border-b-2 border-ink">{["Check", "Caught", "Missed", "False alarm", "Could not check"].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>
+              {run.summary.checks.map((c) => (
+                <tr key={c.check} className="border-b border-line">
+                  <th scope="row" className="py-2 pr-4 font-normal">{CHECK_NAME[c.check as CheckId] ?? c.check}</th>
+                  {[c.caught, c.missed, c.falseAlarm, c.couldNotCheck].map((r, i) => <td key={i} className="py-2 pr-4">{r.of ? <>{percent(r)} <span className="text-sm text-soft">{r.hits} of {r.of}</span></> : <span className="text-soft">None in the set</span>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 max-w-[70ch] text-[0.95rem] text-soft">Scenes were drawn again 2,000 times to see how much luck is in here. Fibs caught: between {pct(fibs.caught.low)} and {pct(fibs.caught.high)}. False alarms: between {pct(honest.falseAlarm.low)} and {pct(honest.falseAlarm.high)}. Half the pictures were read in under {(run.summary.medianMs / 1000).toFixed(1)} seconds. Code version {run.commit}, limits {run.summary.thresholds}, seed {run.summary.seed}.</p>
+      </details>
+    </li>
+  );
+}
+
+export default function MethodPage() {
+  const first = RUNS.filter((r) => r.stage === "first");
+  const now = RUNS.filter((r) => r.stage === "now");
+  return (
+    <>
+      <div className="wrap pt-12">
+        <h1 className="max-w-[16ch] text-[clamp(2.4rem,6vw,5rem)]">How we measure, and how often we are wrong</h1>
+        <p className="mt-5 max-w-[62ch] text-lg">A checker that hides its own mistakes would be a poor lie detector. So here are the limits we use, the tests we failed, and the things we cannot see.</p>
+      </div>
+
+      <section className="mt-16 bg-sheet py-16" aria-labelledby="results">
+        <div className="wrap">
+          <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had someone else try to fool it</h2>
+          <p className="mt-4 max-w-[66ch]">A second author wrote picture generators without seeing how our checker works. Then we ran the checker on them. <strong>Every picture here is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder.</p>
+          <div className="mt-6"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
+          {now.length > 0 ? (
+            <>
+              <h3 className="mt-10 text-2xl">Today</h3>
+              <p className="mb-4 mt-1 max-w-[66ch] text-soft">New pictures nobody had looked at before the run. By now we had studied how that generator works, so this is a fair test but no longer a surprise.</p>
+              <ul>{now.map((r) => <RunRow key={r.name} run={r} />)}</ul>
+            </>
+          ) : null}
+          <h3 className="mt-12 text-2xl">The first tries, kept as they were</h3>
+          <p className="mb-4 mt-1 max-w-[66ch] text-soft">Each generator only gets to surprise us once. On real products our first version called 32 of 40 honest pictures a fib. We kept that result here and fixed the checker.</p>
+          <ul>{first.map((r) => <RunRow key={r.name} run={r} />)}</ul>
+        </div>
+      </section>
+
+      <section className="wrap pt-20" aria-labelledby="shirt">
+        <h2 id="shirt" className="text-[clamp(1.9rem,3.6vw,3rem)]">What we read off the test shirt</h2>
+        <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on the test shirt">
+          <table className="w-full min-w-[46rem] text-left">
+            <thead><tr className="border-b-2 border-ink">{["Check", "The question", "It counts as changed past", "Why there"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>{SHIRT.map((r) => <tr key={r.check} className="border-b border-line align-top"><th scope="row" className="py-3 pr-6 font-semibold">{CHECK_NAME[r.check]}</th><td className="py-3 pr-6">{r.looks}</td><td className="py-3 pr-6">{r.limit}</td><td className="py-3 text-soft">{r.why}</td></tr>)}</tbody>
+          </table>
+        </div>
+        <h2 className="mt-16 text-[clamp(1.9rem,3.6vw,3rem)]">What we read off your products</h2>
+        <p className="mt-3 max-w-[66ch]">The test shirt on the same person tells us their light and their size in the picture. Then the product is laid flat again and compared with your own drawing of it. Shirt evidence and product evidence stay apart, and only the product can fail a preview.</p>
+        <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on products">
+          <table className="w-full min-w-[40rem] text-left">
+            <thead><tr className="border-b-2 border-ink">{["Check", "What we compare", "Limit"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
+            <tbody>{PRODUCT.map((r) => <tr key={r.check} className="border-b border-line align-top"><th scope="row" className="py-3 pr-6 font-semibold">{CHECK_NAME[r.check]}</th><td className="py-3 pr-6">{r.looks}</td><td className="py-3">{r.limit}</td></tr>)}</tbody>
+          </table>
+        </div>
+        <p className="mt-4 text-[0.95rem] text-soft">Limits version {THRESHOLDS_VERSION}. A saved check keeps the version it was judged with.</p>
+      </section>
+
+      <section className="wrap grid gap-14 pt-20 lg:grid-cols-2" aria-label="Verdicts and blind spots">
+        <div>
+          <h2 className="text-[clamp(1.9rem,3.6vw,3rem)]">How a verdict is made</h2>
+          <dl className="mt-6 grid gap-6">
+            <div><dt><VerdictTag verdict="safe" /></dt><dd className="mt-2">Every important check matched, and the test shirt behaved on this person.</dd></div>
+            <div><dt><VerdictTag verdict="warn" /></dt><dd className="mt-2">Something small changed, or one check could not be done. The shopper sees a plain caption.</dd></div>
+            <div><dt><VerdictTag verdict="check" /></dt><dd className="mt-2">Something big changed, tries disagreed, a picture is missing, or too little could be checked. The shopper sees your product photo until a person decides.</dd></div>
+          </dl>
+          <p className="mt-6">&ldquo;Could not check&rdquo; never counts as a pass.</p>
+        </div>
+        <div>
+          <h2 className="text-[clamp(1.9rem,3.6vw,3rem)]">What we do not check</h2>
+          <ul className="mt-6 grid gap-3">{NOT_CHECKED.map((t) => <li key={t} className="border-l-4 border-ink pl-4">{t}</li>)}</ul>
+        </div>
+      </section>
+
+      <section className="wrap pt-20" aria-labelledby="people">
+        <h2 id="people" className="max-w-[20ch] text-[clamp(1.9rem,3.6vw,3rem)]">Nobody in our pictures is real</h2>
+        <p className="mt-4 max-w-[66ch]">The sample uses five drawn mannequins. For the first real Clothsy test we made five portraits of adults who do not exist. Results on made-up people may not match results on your customers&rsquo; photos, so use your own photo set, with permission, before you trust a verdict.</p>
+        <ul className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {FICTIONAL_PEOPLE.map((p) => {
+            const source = sources.find((s) => s.id === p.id);
+            return (
+              <li key={p.id}>
+                <Image src={photoUrl(p.id)} alt={`${p.name}, a fictional AI-generated person in a plain grey shirt`} width={1024} height={1536} sizes="(min-width: 1024px) 18vw, 45vw" className="aspect-[2/3] w-full object-cover" />
+                <p className="mt-2 font-semibold">{p.name}</p>
+                <p className="text-sm text-soft">{p.label}. {source ? `Made ${source.createdAt.slice(0, 10)} with ${source.tool}.` : null}</p>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-8"><Link href="/audits/sample-update" className="btn">Open the sample check</Link></p>
+      </section>
+    </>
+  );
+}

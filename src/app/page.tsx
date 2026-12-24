@@ -44,12 +44,12 @@ export default function Home() {
       </section>
 
       <section className="wrap pt-24" aria-labelledby="how">
-        <h2 id="how" className="max-w-[18ch] text-[clamp(2rem,4vw,3.4rem)]">We know what the shirt says. So we know when it lies.</h2>
+        <h2 id="how" className="max-w-[18ch] text-[clamp(2rem,4vw,3.4rem)]">We know every answer on this shirt. So fibs stand out.</h2>
         <ol className="mt-12 grid gap-x-10 gap-y-14 lg:grid-cols-[0.8fr_1.6fr_1fr]">
           <li>
             <div className="aspect-[13/14] bg-sheet p-5"><Drawing garment="blocks" title="The numbered test shirt, laid flat" /></div>
             <p className="mt-4 text-xl font-semibold">1. Make a shirt with nothing to hide</p>
-            <p className="mt-1 text-soft">Twenty-eight numbered squares in five colors, plus ruler marks. We printed it, so we know every answer.</p>
+            <p className="mt-1 text-soft">Twenty-eight numbered squares in six colors, plus ruler marks. We printed it, so we know every answer.</p>
           </li>
           <li>
             <div className="grid grid-cols-5">

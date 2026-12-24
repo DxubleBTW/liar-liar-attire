@@ -61,7 +61,7 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
 
       <section className="wrap mt-12" aria-labelledby="grid">
         <h2 id="grid" className="text-3xl">Every product on every person</h2>
-        <div className="mt-6 overflow-x-auto pb-3">
+        <div className="relative mt-6 overflow-x-auto pb-3">
           <table className="w-full min-w-[56rem] table-fixed border-collapse">
             <caption className="sr-only">Verdict for each product on each person. Open a cell for the evidence.</caption>
             <thead>

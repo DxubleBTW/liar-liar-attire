@@ -36,7 +36,7 @@ export const sideways = (page: Page): Promise<{ scrollWidth: number; innerWidth:
   page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
 
 /** Verdict words as they appear in the matrix cell links, e.g. "Harbor Stripe Tee on Mannequin 1: Check by hand". */
-export const CELL_LINK = /: (Safe to show|Show with a warning|Check by hand)/;
+export const CELL_LINK = /: (Safe|Warning|By hand)/;
 
 /** Reads one field of a parsed JSON reply without trusting its shape. */
 export function field(value: unknown, key: string): unknown {

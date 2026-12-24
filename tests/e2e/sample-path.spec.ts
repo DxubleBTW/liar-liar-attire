@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { CELL_LINK, field, only, textField } from "./support";
 
 const SAMPLE = "/audits/sample-update";
-const CSV_HEADER = ["Product", "Person", "Our verdict", "Final verdict", "Override note", "Check", "Outcome", "Severity", "Finding", "Measured", "Expected", "Unit", "Confidence", "Source", "Captured at", "Try-on time (ms)"];
+const CSV_HEADER = ["Product", "Person", "Try", "Try status", "Our verdict", "Final verdict", "Override note", "Check", "Outcome", "Severity", "Finding", "Measured", "Expected", "Unit", "Confidence", "Source", "Captured at", "Try-on time (ms)"];
 
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === "string");
 
@@ -64,7 +64,7 @@ test("the main button opens the complete sample check in one click", async ({ pa
 test("a held-back cell shows its reason, its next step and both pictures", async ({ page }) => {
   only("desktop", "phone");
   await page.goto(SAMPLE);
-  await page.getByRole("link", { name: /: Check by hand/ }).first().click();
+  await page.getByRole("link", { name: /: By hand/ }).first().click();
   await expect(page).toHaveURL(/\/audits\/sample-update\/[^/]+\/[^/]+$/);
 
   // The gate hands shops the checker's own reason for a held-back preview, so it is the reason this page must show.

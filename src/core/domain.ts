@@ -180,6 +180,8 @@ export const AuditSchema = z.object({
   name: z.string().min(1).max(120),
   createdAt: z.iso.datetime(),
   mode: ModeSchema,
+  /** Which made-up engine a simulated audit used. Absent on real ones. */
+  scenario: z.enum(["first", "update"]).optional(),
   /** Test-shirt design id, with version and seed, so the audit can be repeated exactly. */
   shirt: z.object({ id: z.string(), version: z.string(), seed: z.number().int() }),
   thresholdsVersion: z.string(),

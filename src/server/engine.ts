@@ -32,6 +32,7 @@ export interface NewAudit {
   /** Adds the plain white shirt for each person. */
   control?: boolean;
   baselineId?: string | null;
+  scenario?: "first" | "update";
   id?: string;
 }
 
@@ -106,7 +107,7 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
     async create(input) {
       const design = createDesign(input.designId ?? "blocks");
       const audit: Audit = AuditSchema.parse({
-        schema: 1, id: input.id ?? `audit-${randomBytes(9).toString("hex")}`, name: input.name, createdAt: now().toISOString(), mode: input.mode,
+        schema: 1, id: input.id ?? `audit-${randomBytes(9).toString("hex")}`, name: input.name, createdAt: now().toISOString(), mode: input.mode, ...(input.scenario ? { scenario: input.scenario } : {}),
         shirt: { id: design.id, version: SHIRT_VERSION, seed: design.seed }, thresholdsVersion: THRESHOLDS_VERSION,
         productIds: [...input.productIds], personIds: [...input.personIds], runs: newRuns(input), overrides: {}, baselineId: input.baselineId ?? null,
       });

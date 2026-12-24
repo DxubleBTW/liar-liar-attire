@@ -36,7 +36,7 @@ describe("the stripes reader on an honest try-on", () => {
 
   it("answers the same checks in the same shape as the square reader, and never passes what it cannot measure", () => {
     const reading = read(0);
-    expect(reading.findings.map((f) => f.check)).toEqual(["marks", "order", "hem", "width", "print", "color", "numbers"]);
+    expect(reading.findings.map((f) => f.check)).toEqual(["marks", "order", "hem", "width", "print", "color", "numbers", "place"]);
     for (const check of NEVER) {
       expect(finding(reading, check).outcome).toBe("unchecked");
       expect(finding(reading, check).because.length).toBeGreaterThan(10);
@@ -116,7 +116,7 @@ describe("the stripes reader on weak evidence", () => {
   it("checks nothing when there is no test shirt in the picture", () => {
     for (const image of [renderPerson(MANNEQUINS[0]!), createRaster(600, 900, [240, 240, 240, 255])]) {
       const reading = readStripes(image, design);
-      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(7).fill("unchecked"));
+      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(8).fill("unchecked"));
       expect(reading.findings.every((f) => f.because.length > 10)).toBe(true);
       expect(reading.marks.every((m) => m.state === "unreadable")).toBe(true);
     }

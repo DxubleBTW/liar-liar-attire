@@ -5,14 +5,14 @@
    "name": "Sharp",
    "blur": 0.6,
    "best": "blocks",
-   "because": "\"blocks\" answered 97 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 83 percent and 94 percent.",
+   "because": "\"blocks\" answered 98 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 85 percent and 94 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
      "readable": 0.9428571428571428,
      "survived": 0.9428571428571428,
-     "checksAnswered": 0.9714285714285714,
+     "checksAnswered": 0.975,
      "falseAlarms": 0
     },
     {
@@ -20,7 +20,7 @@
      "pictures": 5,
      "readable": 0.94,
      "survived": 0.94,
-     "checksAnswered": 0.8285714285714286,
+     "checksAnswered": 0.85,
      "falseAlarms": 0
     },
     {
@@ -28,7 +28,7 @@
      "pictures": 5,
      "readable": 0.9384615384615385,
      "survived": 0.9384615384615385,
-     "checksAnswered": 0.45714285714285713,
+     "checksAnswered": 0.525,
      "falseAlarms": 0
     }
    ]
@@ -37,14 +37,14 @@
    "name": "A little soft",
    "blur": 1.8,
    "best": "blocks",
-   "because": "\"blocks\" answered 80 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 63 percent and 81 percent.",
+   "because": "\"blocks\" answered 83 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 68 percent and 81 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
      "readable": 0.9428571428571428,
      "survived": 0.9428571428571428,
-     "checksAnswered": 0.8,
+     "checksAnswered": 0.825,
      "falseAlarms": 0
     },
     {
@@ -52,7 +52,7 @@
      "pictures": 5,
      "readable": 0.8133333333333334,
      "survived": 0.8133333333333334,
-     "checksAnswered": 0.6285714285714286,
+     "checksAnswered": 0.675,
      "falseAlarms": 0
     },
     {
@@ -60,7 +60,7 @@
      "pictures": 5,
      "readable": 0.9384615384615385,
      "survived": 0.9384615384615385,
-     "checksAnswered": 0.45714285714285713,
+     "checksAnswered": 0.525,
      "falseAlarms": 0
     }
    ]
@@ -69,14 +69,14 @@
    "name": "Soft",
    "blur": 3,
    "best": "blocks",
-   "because": "\"blocks\" answered 60 percent of the checks and kept 86 percent of its marks readable over 5 pictures, ahead of \"grid\" at 49 percent and 65 percent.",
+   "because": "\"blocks\" answered 65 percent of the checks and kept 86 percent of its marks readable over 5 pictures, ahead of \"grid\" at 50 percent and 65 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
      "readable": 0.8571428571428571,
      "survived": 0.8571428571428571,
-     "checksAnswered": 0.6,
+     "checksAnswered": 0.65,
      "falseAlarms": 0
     },
     {
@@ -84,7 +84,7 @@
      "pictures": 5,
      "readable": 0.6466666666666666,
      "survived": 0.6466666666666666,
-     "checksAnswered": 0.4857142857142857,
+     "checksAnswered": 0.5,
      "falseAlarms": 0
     },
     {
@@ -92,7 +92,7 @@
      "pictures": 5,
      "readable": 0.8,
      "survived": 0.8,
-     "checksAnswered": 0.4,
+     "checksAnswered": 0.45,
      "falseAlarms": 2
     }
    ]
@@ -101,14 +101,14 @@
    "name": "Very soft",
    "blur": 4.5,
    "best": "blocks",
-   "because": "\"blocks\" answered 40 percent of the checks and kept 61 percent of its marks readable over 5 pictures, ahead of \"stripes\" at 29 percent and 71 percent.",
+   "because": "\"blocks\" answered 43 percent of the checks and kept 61 percent of its marks readable over 5 pictures, ahead of \"stripes\" at 35 percent and 71 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
      "readable": 0.6142857142857143,
      "survived": 0.6142857142857143,
-     "checksAnswered": 0.4,
+     "checksAnswered": 0.425,
      "falseAlarms": 0
     },
     {
@@ -116,7 +116,7 @@
      "pictures": 5,
      "readable": 0.7076923076923077,
      "survived": 0.5846153846153846,
-     "checksAnswered": 0.2857142857142857,
+     "checksAnswered": 0.35,
      "falseAlarms": 4
     },
     {

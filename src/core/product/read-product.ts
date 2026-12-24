@@ -12,6 +12,7 @@ import type { Calibration } from "./calibrate";
 import { registered } from "./registration";
 import { STEP, drawnSheet, dyeDistance, dyesOf, labAt, labsOf, middle, wornSheet, type Dye, type Sheet } from "./flatten";
 import { bestMatch, bestShape, contrast, type Match, type Window } from "./match";
+import { judgeOutfit } from "./outfit";
 import { trousersOf, walkToHem, widthAt, type HemWalk } from "./outline";
 
 /** Tolerances for simulated pictures. These have not been validated on live results. */
@@ -77,13 +78,14 @@ export interface ProductPictures {
   calibration: Calibration | null;
 }
 
-const UNIT: Record<string, Finding["unit"]> = { color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio" };
+const UNIT: Record<string, Finding["unit"]> = { color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio", outfit: "percent" };
 const CANNOT: Record<string, string> = {
   color: "We could not check the color.",
   length: "We could not check the length.",
   silhouette: "We could not check the outline.",
   print: "We could not check the print.",
   logo: "We could not check the emblem.",
+  outfit: "We could not check the rest of the outfit.",
 };
 
 type Body = Omit<Finding, "check" | "unit" | "marks">;
@@ -107,13 +109,12 @@ export function readProduct(pictures: ProductPictures, drawing: ProductDrawing):
 }
 
 function judge({ image, before, calibration: cal }: ProductPictures, drawing: ProductDrawing): Finding[] {
-  const wanted: CheckId[] = ["color", "length", "silhouette", "print", ...(drawing.logo ? (["logo"] as const) : [])];
-  if (!cal) return wanted.map((c) => unchecked(c, "There is no readable test shirt for this person, so we have no ruler and no color card."));
+  const wanted: CheckId[] = ["color", "length", "silhouette", "print", ...(drawing.logo ? (["logo"] as const) : []), "outfit"];
+  if (!cal) return wanted.map((c) => unchecked(c, "There is no test shirt we can trust for this person, so we have no ruler and no color card."));
   if (Math.abs(cal.image.width / cal.image.height - image.width / image.height) > 0.01) return wanted.map((c) => unchecked(c, "This picture has a different shape than the test-shirt picture, so the ruler does not fit."));
 
-  const legs = cal.at(BODY.center, BODY.hemY).y < image.height * 0.72;
   if (!before) return wanted.map(c => unchecked(c, "We need the original photo to check that the pictures line up."));
-  if (!registered(before, image, legs, L.registration) || !registered(before, cal.image, legs, L.registration)) {
+  if (!registered(before, image, L.registration) || !registered(before, cal.image, L.registration)) {
     return wanted.map(c => unchecked(c, "The pictures do not line up with the original photo, so we cannot compare the garment."));
   }
   if (cal.bent.shape || compressed(before, cal)) return wanted.map(c => unchecked(c, "The test shirt changed shape, so we cannot use it as a ruler."));
@@ -127,7 +128,11 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const upper = [...labsOf({ ...worn, lab: worn.lab.slice(0, Math.floor(worn.rows * 0.7) * worn.cols * 3) })];
   const palette = dyesOf(upper);
   const shift = bestMatch(drawn, worn, { c: 4, r: 4, w: drawn.cols - 8, h: drawn.rows - 8 }, 6);
-  const length = judgeLength(image, before, cal, palette, drawing);
+  const around = judgeOutfit(image, before, cal, drawing.hemY);
+  const length = judgeLength(image, before, cal, palette, drawing, around.outcome === "changed");
+  // A garment drawn too long covers more of the trousers. That is the length fib, not a second one.
+  const extra = length.outcome === "changed" && length.measured !== null ? Math.max(0, length.measured / 100) * (drawing.hemY - BODY.shoulderY) : 0;
+  const outfit = finding("outfit", extra ? judgeOutfit(image, before, cal, drawing.hemY + extra) : around);
   // A longer or shorter shirt may carry its print along. That is one fib, not two.
   const stretch = length.outcome === "changed" && length.measured !== null ? 1 + length.measured / 100 : 1;
   const sheets = stretch === 1 ? [drawn] : [drawn, drawnSheet(drawing.flat, drawing.scale, box, stretch)];
@@ -137,6 +142,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
     length,
     judgeOutline(image, before, cal, palette, drawing),
     judgePrint(cal, sheets, worn, drawing, shift, color.outcome === "changed"),
+    outfit,
   ];
   if (drawing.logo) findings.push(judgeLogo(image, cal, drawing, drawing.logo, color.outcome === "changed"));
   return findings;
@@ -230,11 +236,12 @@ const HEM_REASON: Record<Exclude<HemWalk["why"], "found">, string> = {
   unclear: "We could not see where the garment ends.",
 };
 
-function judgeLength(image: Raster, before: Raster, cal: Calibration, palette: readonly Dye[], { hemY }: ProductDrawing): Finding {
-
+function judgeLength(image: Raster, before: Raster, cal: Calibration, palette: readonly Dye[], { hemY }: ProductDrawing, repainted: boolean): Finding {
   if (palette.length === 0) return unchecked("length", "We could not learn the garment's colors in this picture.", { tolerance: L.length });
   const { left, right } = cal.span;
-  const below = trousersOf(before, cal);
+  const [old, now] = [trousersOf(before, cal), repainted ? trousersOf(image, cal) : null];
+  // When the engine repainted the trousers, the new ones mark the hem. A color the garment has too marks nothing.
+  const below = [old, now && palette.every((dye) => dyeDistance(dye.lab, now) >= 8) ? now : null].filter((lab): lab is Oklab => lab !== null);
   const walks = [0.12, 0.25, 0.38, 0.5, 0.62, 0.75, 0.88].map((t) => walkToHem(image, before, cal, palette, left + (right - left) * t, hemY, below));
   const ends = walks.flatMap((w) => (w.endsAt === null ? [] : [w.endsAt]));
   const at = median(ends);

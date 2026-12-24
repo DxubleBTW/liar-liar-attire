@@ -28,6 +28,8 @@ export interface Calibration {
 export function calibrate(image: Raster, design: ShirtDesign, reading: Reading): Calibration | null {
   const found = locate(image, design, T.minMarksFound);
   if (!found || found.alignment.mirrored || found.byShapeOnly) return null;
+  // A shirt drawn as a skirt measures the wrong part of the body.
+  if (reading.findings.some((f) => f.check === "place" && f.outcome === "changed")) return null;
   const { surface, alignment, cells } = found;
   const marks = readMarks(image, design, found).results;
   const failed = (check: string): boolean => reading.findings.some((f) => f.check === check && f.outcome === "changed" && f.severity === "major");

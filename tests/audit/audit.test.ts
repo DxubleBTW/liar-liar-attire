@@ -122,6 +122,7 @@ describe("verdictCounts and tally", () => {
       { check: "length", changed: 0, unchecked: 1, ok: 1 },
       { check: "silhouette", changed: 0, unchecked: 0, ok: 2 },
       { check: "print", changed: 0, unchecked: 0, ok: 2 },
+      { check: "outfit", changed: 0, unchecked: 0, ok: 2 },
       { check: "logo", changed: 0, unchecked: 0, ok: 1 },
     ]);
     expect(tally(a, "test-shirt")).toEqual([
@@ -132,6 +133,7 @@ describe("verdictCounts and tally", () => {
       { check: "print", changed: 0, unchecked: 0, ok: 1 },
       { check: "color", changed: 0, unchecked: 0, ok: 1 },
       { check: "numbers", changed: 0, unchecked: 1, ok: 0 },
+      { check: "place", changed: 0, unchecked: 0, ok: 1 },
     ]);
   });
 });

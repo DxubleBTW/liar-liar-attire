@@ -31,12 +31,13 @@ function rulerOf(shirt: ShirtPicture): Promise<Calibration | null> {
 
 export async function measure(garment: GarmentRef, result: Uint8Array, photo: Uint8Array, shirt: ShirtPicture | null): Promise<Reading> {
   const image = await decodeRaster(result, MEASURE_SIDE);
-  if (garment.kind === "test-shirt") return readTestShirt(image, createDesign(garment.id as DesignId));
-  const calibration = shirt ? await rulerOf(shirt) : null;
+  const calibration = shirt && garment.kind !== "test-shirt" ? await rulerOf(shirt) : null;
   // An engine may return another size than the photo it got. The ruler and the photo are only useful at the same size.
   const sized = calibration ? await sameSize(result, image, calibration.image) : image;
   const before = await sameSize(photo, await decodeRaster(photo, MEASURE_SIDE), sized);
-  const reading = readProduct({ image: sized, before: fits(before, sized) ? before : null, calibration }, drawingOf(garment));
+  const original = fits(before, sized) ? before : null;
+  if (garment.kind === "test-shirt") return readTestShirt(image, createDesign(garment.id as DesignId), original);
+  const reading = readProduct({ image: sized, before: original, calibration }, drawingOf(garment));
   return { ...reading, kind: garment.kind };
 }
 

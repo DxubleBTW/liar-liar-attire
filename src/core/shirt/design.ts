@@ -12,6 +12,8 @@ export const CANVAS = { width: 1300, height: 1440 } as const;
 /** The torso part of the shirt, laid flat. */
 export const BODY = { left: 260, right: 1040, center: 650, shoulderY: 150, hemY: 1330 } as const;
 /** The dark band near the hem, with a white rim under it that no waistband has. */
+/** Halfway down the slope from collar to sleeve, where a body gets wide. */
+export const SHOULDERS = 190;
 export const HEM_BAND = { top: 1236, bottom: 1278 } as const;
 export const NEUTRAL_STRIP = { top: 236, bottom: 290 } as const;
 

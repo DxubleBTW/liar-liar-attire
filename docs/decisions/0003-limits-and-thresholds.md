@@ -6,7 +6,7 @@ Two kinds of numbers decide what happens. Detector thresholds decide whether a p
 
 ## Choice
 
-**Detector thresholds** live in `src/core/detector/thresholds.ts`, "every number that decides an outcome ... with its reason." The file says: "Change a number, change the version: saved audits keep the version they were judged with." The current `THRESHOLDS_VERSION` is `2026-12-24.5`. Each audit and each reading stores the version it was judged with.
+**Detector thresholds** live in `src/core/detector/thresholds.ts`, "every number that decides an outcome ... with its reason." The file says: "Change a number, change the version: saved audits keep the version they were judged with." The current `THRESHOLDS_VERSION` is `2026-12-24.6`. Version 6 added the checks for changed digits, placement and other clothes after the first six real try-ons. Each audit and each reading stores the version it was judged with.
 
 **Product tolerances** live in `PRODUCT_LIMITS` in `src/core/product/read-product.ts`. The file says: "Tolerances for simulated pictures. These have not been validated on live results."
 
@@ -39,7 +39,7 @@ Two kinds of numbers decide what happens. Detector thresholds decide whether a p
 
 ## What we gave up
 
-- The product tolerances are tuned on simulated pictures only. There are no real Clothsy results to check them against yet.
+- The product tolerances are tuned on simulated pictures only.
 - Per-client limits are kept in memory. They reset on restart, and each process counts on its own.
 - Without `TRUST_PROXY=yes`, every client shares one key and so shares every per-client limit.
 - Changing a threshold means changing the version. Older audits keep their old readings.

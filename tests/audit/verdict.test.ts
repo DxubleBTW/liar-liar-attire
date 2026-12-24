@@ -4,14 +4,17 @@ import { decide } from "@/core/verdict";
 import { finding, product, reading, shirt, type ProductCheck, type ShirtCheck, type State } from "./make";
 
 /** Written out here on purpose, so a change in src/core/verdict.ts has to be made twice. */
-const SPEAKS_FOR: Record<ProductCheck, ShirtCheck[]> = { color: ["color"], length: ["hem"], silhouette: ["width"], print: ["marks", "order", "print"], logo: ["marks", "numbers"] };
-const WORD: Record<ProductCheck, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem" };
+const SPEAKS_FOR: Record<ProductCheck, ShirtCheck[]> = { color: ["color"], length: ["hem"], silhouette: ["width"], print: ["marks", "order", "print"], logo: ["marks", "numbers"], outfit: [] };
+/** The test shirt says something about each of these. It says nothing about trousers. */
+const GARMENT_CHECKS = PRODUCT_CHECKS.filter((c) => c !== "outfit");
+const WORD: Record<ProductCheck, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
 const CAPTION: Record<ProductCheck, string> = {
   color: "AI preview. The color may look different in person.",
   length: "AI preview. The length may differ from the real garment.",
   silhouette: "AI preview. The shape may differ from the real garment.",
   print: "AI preview. The print may differ from the real garment.",
   logo: "AI preview. The emblem may look different in person.",
+  outfit: "AI preview. Only the top is the real product. Other clothes may look different.",
 };
 const NEXT_COLOR = "Compare it with the product photo. If the color is off, keep showing the photo.";
 const NEXT_LOGO = "Zoom in on the emblem. If it is wrong or gone, keep showing the product photo.";
@@ -19,7 +22,7 @@ const UNSTABLE = "Another try of the same pair did not show this, so the result 
 
 const one = (r: Reading, s: Reading | null = null): Decision => decide({ product: [r], shirt: s });
 /** A shirt where only the given checks are "ok" and every other one changed. */
-const shirtWithOnly = (ok: readonly ShirtCheck[]): Reading => shirt(Object.fromEntries((["marks", "order", "hem", "width", "print", "color", "numbers"] as const).map((c) => [c, ok.includes(c) ? "ok" : "major"])));
+const shirtWithOnly = (ok: readonly ShirtCheck[]): Reading => shirt(Object.fromEntries((["marks", "order", "hem", "width", "print", "color", "numbers", "place"] as const).map((c) => [c, ok.includes(c) ? "ok" : "major"])));
 
 describe("safe to show", () => {
   it("is the verdict when every product check is ok, with no caption", () => {
@@ -31,12 +34,12 @@ describe("safe to show", () => {
 
   it.each(PRODUCT_CHECKS)("is never given when %s could not be checked, even with a perfect shirt", (check) => {
     expect(one(product({ [check]: "unchecked" }), shirt()).verdict).toBe("warn");
-    expect(one(product({ [check]: "unchecked" }), null).verdict).toBe("check");
+    expect(one(product({ [check]: "unchecked" }), null).verdict).toBe(check === "outfit" ? "warn" : "check");
   });
 });
 
 describe("a check we could not do", () => {
-  it.each(PRODUCT_CHECKS)("becomes a warning when the shirt checks for %s on this person were good", (check) => {
+  it.each(GARMENT_CHECKS)("becomes a warning when the shirt checks for %s on this person were good", (check) => {
     expect(one(product({ [check]: "unchecked" }), shirtWithOnly(SPEAKS_FOR[check]))).toEqual({
       verdict: "warn",
       reason: `Everything we could check is right. We could not check the ${WORD[check]} here, but the test shirt kept it on this person.`,
@@ -71,6 +74,26 @@ describe("a change", () => {
     expect(one(product({ [check]: "minor" }))).toEqual({
       verdict: "warn", reason: `The ${check} changed a little.`, nextStep: "Show the preview with the caption, or swap in the product photo.", shopperCaption: CAPTION[check],
     });
+  });
+
+  it("to the other clothes that we could not see is a warning, not a hand check", () => {
+    const d = decide({ product: [product({ outfit: "unchecked" })], shirt: null });
+    expect(d).toMatchObject({ verdict: "warn", reason: "Everything we could check is right. We could not compare the other clothes with the original photo.", shopperCaption: CAPTION.outfit });
+    // Results saved before this check existed have nothing about it.
+    expect(decide({ product: [product({ outfit: null })], shirt: null, expect: PRODUCT_CHECKS })).toEqual(d);
+  });
+
+  it("is never made up from trousers alone", () => {
+    const unseen = product({ color: "unchecked", length: "unchecked", silhouette: "unchecked", print: "unchecked", logo: "unchecked" });
+    expect(one(unseen).verdict).toBe("check");
+    expect(one(unseen).reason).toContain("We could not check anything on this preview.");
+  });
+
+  it("to the other clothes warns, but never hides a change to the garment itself", () => {
+    const outfit = finding("outfit", "minor", { measured: 90, tolerance: 8, unit: "percent" });
+    const length = finding("length", "minor", { measured: 7, tolerance: 6, unit: "percent" });
+    expect(one(product({ outfit: "minor" }))).toMatchObject({ verdict: "warn", reason: "The outfit changed a little.", shopperCaption: CAPTION.outfit });
+    expect(one(reading([outfit, length])).shopperCaption).toBe(CAPTION.length);
   });
 
   it("that is minor still leads when a gap is spoken for", () => {
@@ -118,9 +141,9 @@ describe("no preview", () => {
   });
 });
 
-describe("every combination of the five product checks", () => {
+describe("every combination of the five checks on the garment", () => {
   const combos = <T>(states: readonly T[], n: number): T[][] => (n === 0 ? [[]] : combos(states, n - 1).flatMap((rest) => states.map((s) => [s, ...rest])));
-  const build = (states: readonly State[]): Reading => product(Object.fromEntries(PRODUCT_CHECKS.map((c, i) => [c, states[i]!])));
+  const build = (states: readonly State[]): Reading => product(Object.fromEntries(GARMENT_CHECKS.map((c, i) => [c, states[i]!])));
 
   it("gives safe exactly once over ok, major and unchecked with no shirt", () => {
     const all = combos<State>(["ok", "major", "unchecked"], 5);

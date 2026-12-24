@@ -10,7 +10,7 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. No Clothsy try-on has been bought yet, because we do not have a key. Every try-on picture and every number in this repo comes from our own simulators and says so. None of it measures Clothsy.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought our first six Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -75,14 +75,26 @@ npx tsx eval/blind.ts shirts 7002 40
 npx tsx eval/blind.ts products 7002 40
 ```
 
+## What the first real try-ons showed
+
+We put three test-shirt designs on two people through the Clothsy API. Each try-on took 15 to 20 seconds. Six pictures are far too few for a score, so read these as examples:
+
+- The big-block shirt kept all 28 squares in the right place on both people.
+- Some of the small numbers changed. A 2 came back as an 8 and a 16 as a 12.
+- The striped shirt came back as a long skirt under the old shirt, both times.
+- The trousers and shoes changed in all six pictures, although we only asked for a new top.
+
+Our checker missed the last three at first. It now reads each digit, checks that the shirt sits on the shoulders, and compares the rest of the outfit with the original photo. We tuned it on these six pictures, so catching them now proves nothing by itself.
+
 ## What it cannot see
 
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
 - It does not check sleeves, necklines or collars.
+- It compares trousers and shoes with the original photo, but a change there only leads to a warning.
 - On the test shirt, it often misses a change that is only in the width (18 of 25 missed), the print surface (10 of 25) or the color (10 of 25). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.
 - It cannot check a length on a photo that ends above the hem.
-- Results on fictional people may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.
+- Results on our photo set may not match results on your customers' photos. Use your own photo set, with permission, before you trust a verdict.
 
 ## Use it with Clothsy
 
@@ -116,7 +128,7 @@ npm run first-live-test -- --organizers-approved=yes --go
 
 | Command | What it does | Cost |
 |---|---|---|
-| `npm run first-live-test` | Three test-shirt designs on two fictional people | 6 credits, after you type `yes` |
+| `npm run first-live-test` | Three test-shirt designs on two people | 6 credits, after you type `yes` |
 | `npm run live-check` | A full check of your products on your people | One credit per picture, after you type `yes` |
 | `npm run save-replay` | Saves paid results so the app can replay them without a key | Free |
 | `npm run check:audit` | Fails a CI job when a saved check got worse | Free |

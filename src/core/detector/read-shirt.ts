@@ -2,24 +2,26 @@
  * The fib detector for the numbered test shirt.
  * We know exactly what was printed, so every difference in the picture has a name and a place.
  */
-import { SHIRT_CHECKS, type CheckId, type Finding, type Quad, type Reading } from "../domain";
+import { SHIRT_CHECKS, type CheckId, type Finding, type Point, type Quad, type Reading } from "../domain";
 import { clamp, median, quantile, type Raster } from "../image/raster";
-import { COLOR_LAB, COLOR_KEYS, type InkColor, type ShirtDesign } from "../shirt/design";
+import { BODY, COLOR_LAB, COLOR_KEYS, SHOULDERS, type InkColor, type ShirtDesign } from "../shirt/design";
 import { colorDistance, toOklch, type Oklab } from "../image/color";
 import { readHem, type HemReading, type HemStart } from "./hem";
 import { lightNear, readMarks, type LineEvent, type MarkResult, type MarksReport } from "./marks";
 import { locate, type Located } from "./locate";
-import { readNumeral } from "./numerals";
+import { readNumeral, type DigitReading } from "./numerals";
+import { judgePlace, type Worn } from "./place";
 import { readStripes } from "./read-stripes";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "./thresholds";
 
-export function readTestShirt(image: Raster, design: ShirtDesign): Reading {
-  if (design.id === "stripes") return readStripes(image, design);
+/** `before` is the photo that went in, at the same size. It shows whether old clothes still cover the chest. */
+export function readTestShirt(image: Raster, design: ShirtDesign, before: Raster | null = null): Reading {
+  if (design.id === "stripes") return readStripes(image, design, before);
   const started = performance.now();
   const found = locate(image, design, T.minMarksFound);
   const report = found ? readMarks(image, design, found) : null;
   const marks = report?.results ?? [];
-  const findings = found && report ? judge(image, design, found, report) : nothingFound();
+  const findings = found && report ? judge(image, design, found, report, before) : nothingFound();
   return {
     kind: "test-shirt",
     thresholdsVersion: THRESHOLDS_VERSION,
@@ -33,7 +35,7 @@ export function readTestShirt(image: Raster, design: ShirtDesign): Reading {
   };
 }
 
-const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e", numbers: "marks" };
+const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e", numbers: "marks", place: "percent" };
 
 function unchecked(check: CheckId, headline: string, because: string, extra: Partial<Finding> = {}): Finding {
   return { check, outcome: "unchecked", severity: "none", headline, because, measured: null, expected: null, tolerance: null, unit: UNITS[check]!, confidence: 0, marks: [], regions: [], ...extra };
@@ -52,9 +54,10 @@ const HEADLINE_UNCHECKED = {
   print: "We could not check the print for warping.",
   color: "We could not check the colors.",
   numbers: "We could not check the small numbers.",
+  place: "We could not check where the shirt sits.",
 } as const;
 
-function judge(image: Raster, design: ShirtDesign, found: Located, report: MarksReport): Finding[] {
+function judge(image: Raster, design: ShirtDesign, found: Located, report: MarksReport, before: Raster | null): Finding[] {
   const { results: marks, events } = report;
   const readable = marks.filter((m) => m.state !== "hidden" && m.state !== "unreadable");
   const coverage = readable.length / marks.length;
@@ -68,7 +71,25 @@ function judge(image: Raster, design: ShirtDesign, found: Located, report: Marks
     judgePrint(design, found, seen, coverage),
     judgeColor(report, found.byShapeOnly, coverage),
     judgeNumbers(image, design, report),
+    { check: "place", unit: UNITS.place!, marks: [], ...judgePlace(image, before, wornAt(design, found)) },
   ];
+}
+
+/** Bare fabric on both sides of the grey strip, above the first row of squares. */
+function wornAt(design: ShirtDesign, found: Located): Worn {
+  const first = Math.min(...found.cells.map((c) => c.row));
+  const colOf = (dx: number): number => (BODY.center + dx - design.originX) / design.pitchX - found.alignment.colOffset;
+  const at = (dx: number, gy: number): Point => {
+    const row = (gy - design.originY) / design.pitchY - found.alignment.rowOffset;
+    const { perRow } = found.surface.slope(colOf(dx), first);
+    const p = found.surface.at(colOf(dx), first);
+    return { x: p.x + perRow.x * (row - first), y: p.y + perRow.y * (row - first) };
+  };
+  return {
+    chest: [232, 252, 272, 292].flatMap((gy) => [-295, -255, -215, -175, 175, 215, 255, 295].map((dx) => ({ at: at(dx, gy), light: lightNear(found.cells, first, colOf(dx), found.light) }))),
+    shoulders: at(0, SHOULDERS),
+    length: Math.abs(at(0, BODY.hemY).y - at(0, BODY.shoulderY).y),
+  };
 }
 
 /** Grows from 0.5 at the tolerance to 1 at twice the tolerance or at zero, then shrinks with missing evidence. */
@@ -267,6 +288,13 @@ function rowSwing(strays: readonly { m: MarkResult; dx: number }[], cols: number
   return best;
 }
 
+/** The number a square shows now, when it is clearly another one than we printed. Null when it is the same or unclear. */
+function rewritten(fit: number, digits: readonly DigitReading[] | null): string | null {
+  if (!digits || fit < T.numberClear) return null;
+  const changed = digits.filter((d) => d.looks !== d.printed && d.lead >= T.digitLead && d.off <= T.digitOff);
+  return changed.length === 0 ? null : digits.map((d) => (changed.includes(d) ? d.looks : d.printed)).join("");
+}
+
 /** The numerals tell us whether small details survive, which decides how far logos and text can be trusted. */
 function judgeNumbers(image: Raster, design: ShirtDesign, { results, softness, side }: MarksReport): Finding {
   // Beside an arm or a strap, its shadow or edge can cross the number.
@@ -278,7 +306,7 @@ function judgeNumbers(image: Raster, design: ShirtDesign, { results, softness, s
   }
   const read = usable.flatMap((m) => {
     const numeral = readNumeral(image, design, m.mark, m.cell!.blob.quad);
-    return numeral ? [{ m, fit: numeral.own }] : [];
+    return numeral ? [{ m, fit: numeral.own, now: m.state === "present" ? rewritten(numeral.own, numeral.digits) : null }] : [];
   });
   if (read.length < Math.max(6, results.length * T.minCoverage)) return unchecked("numbers", HEADLINE_UNCHECKED.numbers, "Too few squares are in full view to judge the numbers.");
   const poor = read.filter((r) => r.fit < T.numberFit);
@@ -287,9 +315,27 @@ function judgeNumbers(image: Raster, design: ShirtDesign, { results, softness, s
     return near.length >= 3 && median(near.map((o) => o.fit)) - r.fit > T.numberDrop;
   })).map((r) => r.m);
   const tolerance = Math.floor(read.length * T.numberShare);
+  const small = side < T.minSquareForDigits;
+  const swapped = small ? [] : read.flatMap(({ m, now }) => (now === null ? [] : [{ m, now }]));
+  if (swapped.length > 0) {
+    const share = swapped.length / read.length;
+    const named = swapped.slice(0, 4).map(({ m, now }) => `${m.number} became ${now}`);
+    const rest = swapped.length - named.length;
+    return {
+      check: "numbers", outcome: "changed", severity: swapped.length >= 3 ? "major" : "minor", headline: `${count(swapped.length, "number")} changed.`,
+      because: `${named.length > 1 && rest === 0 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named.join(", ")}${rest > 0 ? ` and ${rest} more changed` : ""}. The squares are still there, but the engine redrew what is on them. Small text and logos can change the same way.`,
+      measured: read.length - swapped.length, expected: read.length, tolerance: 0, unit: "marks", confidence: clamp(0.7 + share, 0, 0.97), marks: swapped.map(({ m }) => m.id), regions: quads(swapped.map(({ m }) => m)),
+    };
+  }
   const base = { measured: read.length - garbled.length, expected: read.length, tolerance, unit: "marks" as const };
   const share = garbled.length / read.length;
-  if (garbled.length <= tolerance) return { check: "numbers", outcome: "ok", severity: "none", headline: "The small numbers are still readable.", because: garbled.length ? `${read.length - garbled.length} of ${read.length} numbers in view match the shapes we printed. A fold can swallow one or two.` : `All ${read.length} numbers in view match the shapes we printed.`, ...base, confidence: clamp(0.5 + read.length / results.length * 0.4, 0, 0.95), marks: [], regions: [] };
+  if (garbled.length <= tolerance) {
+    const [good, all] = [read.length - garbled.length, read.length];
+    const because = small
+      ? `${good} of ${all} numbers in view look roughly like what we printed. The squares are too small here to tell a 9 from a 5.`
+      : garbled.length ? `${good} of ${all} numbers in view match the shapes we printed. A fold can swallow one or two.` : `All ${all} numbers in view match the shapes we printed.`;
+    return { check: "numbers", outcome: "ok", severity: "none", headline: small ? "The small numbers kept their rough shape." : "The small numbers are still readable.", because, ...base, confidence: clamp(0.5 + read.length / results.length * 0.4, 0, 0.95), marks: [], regions: [] };
+  }
   return {
     check: "numbers", outcome: "changed", severity: share > 0.3 ? "major" : "minor",
     headline: garbled.length === read.length ? "None of the small numbers survived." : `${count(garbled.length, "number")} came out garbled.`,

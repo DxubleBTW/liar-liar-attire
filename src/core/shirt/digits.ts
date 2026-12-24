@@ -1,7 +1,7 @@
 import type { Rect } from "./design";
 
 /** Our own 3 x 5 block numerals. No fonts, so the shirt renders the same on every machine. */
-const GLYPHS: Record<string, readonly string[]> = {
+export const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   "0": ["111", "101", "101", "101", "111"],
   "1": ["110", "010", "010", "010", "111"],
   "2": ["111", "001", "111", "100", "111"],
@@ -14,8 +14,11 @@ const GLYPHS: Record<string, readonly string[]> = {
   "9": ["111", "101", "111", "001", "111"],
 };
 
+/** How much of its square a number is tall. */
+export const NUMBER_HEIGHT = 0.4;
+
 /** Rectangles that draw a whole number centered in a box. Neighboring blocks in a row are joined. */
-export function digitRects(value: number, box: Rect, heightShare = 0.4): Rect[] {
+export function digitRects(value: number, box: Rect, heightShare = NUMBER_HEIGHT): Rect[] {
   const text = String(value);
   const unit = (box.h * heightShare) / 5;
   const width = unit * (text.length * 3 + (text.length - 1));

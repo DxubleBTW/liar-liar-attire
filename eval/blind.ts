@@ -51,7 +51,7 @@ function* products(seed: number, scenes: number): Iterable<Scored> {
   for (const c of productCases({ seed, scenes, garments })) {
     if (!rulers.has(c.scene)) {
       rulers.clear();
-      shirt = readTestShirt(c.shirt, design);
+      shirt = readTestShirt(c.shirt, design, c.before);
       rulers.set(c.scene, calibrate(c.shirt, design, shirt));
     }
     const drawing = garments.find((g) => g.id === c.productId)!;
@@ -64,11 +64,14 @@ const [kind = "shirts"] = process.argv.slice(2);
 const [seed = 7001, scenes = 40] = process.argv.slice(3).filter((a) => /^\d+$/.test(a)).map(Number);
 const all = [...(kind === "products" ? products(seed, scenes) : shirts(seed, scenes))];
 
+/** Small numbers only matter for small print. Placement needs the original photo, which the shirt scenes do not have. */
+const NEEDS_MORE = new Set(["numbers", "place"]);
+
 /** Detector outcomes, independent of the shop verdict. */
 const whole = (s: Scored): "caught" | "by-hand" | "passed" => {
   const outcomes = Object.entries(s.said);
   if (outcomes.some(([, o]) => o === "changed")) return "caught";
-  return outcomes.some(([k, o]) => o === "unchecked" && k !== "numbers") ? "by-hand" : "passed";
+  return outcomes.some(([k, o]) => o === "unchecked" && !NEEDS_MORE.has(k)) ? "by-hand" : "passed";
 };
 const fibs = all.filter((s) => s.isFib === true);
 const honest = all.filter((s) => s.fib === null);

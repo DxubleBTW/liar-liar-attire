@@ -144,7 +144,7 @@ describe("first live test: spending", () => {
     expect(served.some((b) => Buffer.from(b).equals(Buffer.from(saved)))).toBe(true);
 
     const html = await readFile(path.join(folder, "report.html"), "utf8");
-    expect(html).toContain("Fictional AI-generated person");
+    expect(html).toContain("Every person shown is a fictional AI-generated person");
     expect(html).toContain("AI-generated try-on");
     expect(html).toContain("2026-12-24");
     expect(html).toContain("Which design measures best");

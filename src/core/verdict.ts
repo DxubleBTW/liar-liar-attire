@@ -6,6 +6,7 @@
  * Check by hand:        a big change, or a gap nothing speaks for.
  *
  * "Could not check" is never a pass. Good test-shirt evidence can turn a gap into a warning, never into "safe".
+ * The rest of the outfit is not the product, so whatever happens there is worth a warning at most.
  */
 import type { CheckId, Decision, Finding, Reading, Verdict } from "./domain";
 
@@ -18,7 +19,10 @@ export const SPEAKS_FOR: Record<string, readonly CheckId[]> = {
   logo: ["marks", "numbers"],
 };
 
-const WORD: Record<string, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem" };
+/** The one check that looks around the garment, not at it. */
+const AROUND: CheckId = "outfit";
+
+const WORD: Record<string, string> = { color: "color", length: "length", silhouette: "outline", print: "print", logo: "emblem", outfit: "rest of the outfit" };
 
 const CAPTION: Record<string, string> = {
   color: "AI preview. The color may look different in person.",
@@ -26,6 +30,7 @@ const CAPTION: Record<string, string> = {
   silhouette: "AI preview. The shape may differ from the real garment.",
   print: "AI preview. The print may differ from the real garment.",
   logo: "AI preview. The emblem may look different in person.",
+  outfit: "AI preview. Only the top is the real product. Other clothes may look different.",
 };
 
 const NEXT: Record<string, string> = {
@@ -34,6 +39,7 @@ const NEXT: Record<string, string> = {
   silhouette: "Compare the body with the original photo. If it was slimmed or widened, do not show it.",
   print: "Zoom in on the print and compare it with the product photo.",
   logo: "Zoom in on the emblem. If it is wrong or gone, keep showing the product photo.",
+  outfit: "Compare the trousers and shoes with the original photo.",
 };
 
 const GAP_NEXT: Record<string, string> = {
@@ -64,21 +70,23 @@ export function decide({ product, shirt, tries: asked = product.length, expect =
   const checks = [...new Set(readings.flatMap((r) => r.findings.map((f) => f.check)))];
   const tries = checks.map((check) => ({ check, found: readings.flatMap((r) => r.findings.filter((f) => f.check === check)) }));
 
-  const bySize = (a: Finding, b: Finding): number => excess(b) - excess(a);
+  // What changed on the product itself always comes before what changed around it.
+  const bySize = (a: Finding, b: Finding): number => Number(a.check === AROUND) - Number(b.check === AROUND) || excess(b) - excess(a);
   const major = tries.flatMap((t) => t.found.filter((f) => f.outcome === "changed" && f.severity === "major")).sort(bySize);
   if (major[0]) {
     const others = [...new Set(major.slice(1).filter((f) => f.check !== major[0]!.check).map((f) => WORD[f.check] ?? f.check))];
     return { verdict: "check", reason: others.length ? `${major[0].headline} The ${list(others)} changed too.` : major[0].headline, nextStep: NEXT[major[0].check] ?? "Compare it with the product photo.", shopperCaption: null };
   }
 
-  if (tries.every((t) => t.found.every((f) => f.outcome === "unchecked"))) {
+  // Trousers that stayed the same say nothing about the product.
+  if (tries.every((t) => t.check === AROUND || t.found.every((f) => f.outcome === "unchecked"))) {
     return { verdict: "check", reason: `We could not check anything on this preview. ${tries[0]!.found[0]!.because}`, nextStep: "Look at the preview yourself, or show the product photo.", shopperCaption: null };
   }
   if (readings.length < asked) {
     return { verdict: "check", reason: `Only ${readings.length} of ${asked} tries came back, so we cannot say if the result is stable.`, nextStep: "Run the missing try again, or show the product photo.", shopperCaption: null };
   }
 
-  const absent = expect.filter((check) => readings.some((r) => !r.findings.some((f) => f.check === check)));
+  const absent = expect.filter((check) => check !== AROUND && readings.some((r) => !r.findings.some((f) => f.check === check)));
   if (absent.length > 0) {
     return { verdict: "check", reason: `The saved result has nothing about the ${list(absent.map((c) => WORD[c] ?? c))}, so it was not checked.`, nextStep: "Run this try-on again, or show the product photo.", shopperCaption: null };
   }
@@ -88,7 +96,7 @@ export function decide({ product, shirt, tries: asked = product.length, expect =
     const gap = t.found.find((f) => f.outcome === "unchecked");
     return gap ? [{ finding: gap, spokenFor: spokenFor(t.check, shirt) } satisfies Gap] : [];
   });
-  const open = gaps.filter((g) => !g.spokenFor);
+  const open = gaps.filter((g) => !g.spokenFor && g.finding.check !== AROUND);
   if (open[0]) {
     const words = list(open.map((g) => WORD[g.finding.check] ?? g.finding.check));
     return { verdict: "check", reason: `We could not check the ${words}. ${open[0].finding.because}`, nextStep: GAP_NEXT[open[0].finding.check] ?? NEXT[open[0].finding.check] ?? "Look at the preview yourself.", shopperCaption: null };
@@ -103,14 +111,18 @@ export function decide({ product, shirt, tries: asked = product.length, expect =
       nextStep: "Show the preview with the caption, or swap in the product photo.", shopperCaption: CAPTION[minor[0].check] ?? "AI preview. Details may differ from the real garment.",
     };
   }
-  if (gaps[0]) {
-    const words = list(gaps.map((g) => WORD[g.finding.check] ?? g.finding.check));
+  const spoken = gaps.filter((g) => g.spokenFor).map((g) => g.finding.check);
+  const outfitUnknown = gaps.some((g) => g.finding.check === AROUND) || (expect.includes(AROUND) && readings.some((r) => !r.findings.some((f) => f.check === AROUND)));
+  if (spoken[0] || outfitUnknown) {
+    const reason = ["Everything we could check is right."];
+    if (spoken[0]) reason.push(`We could not check the ${list(spoken.map((c) => WORD[c] ?? c))} here, but the test shirt kept it on this person.`);
+    if (outfitUnknown) reason.push("We could not compare the other clothes with the original photo.");
     return {
-      verdict: "warn", reason: `Everything we could check is right. We could not check the ${words} here, but the test shirt kept it on this person.`,
-      nextStep: "Show the preview with the caption, or look at it once yourself.", shopperCaption: CAPTION[gaps[0].finding.check] ?? "AI preview. Details may differ from the real garment.",
+      verdict: "warn", reason: reason.join(" "),
+      nextStep: "Show the preview with the caption, or look at it once yourself.", shopperCaption: CAPTION[spoken[0] ?? AROUND] ?? "AI preview. Details may differ from the real garment.",
     };
   }
-  const passed = list(checks.map((c) => WORD[c] ?? c));
+  const passed = list(checks.filter((c) => c !== AROUND).map((c) => WORD[c] ?? c));
   return { verdict: "safe", reason: `The ${passed} match the real product.`, nextStep: "Show it. We will tell you if a recheck finds a change.", shopperCaption: null };
 }
 

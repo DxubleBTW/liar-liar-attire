@@ -13,7 +13,7 @@ export interface DesignScore {
   readable: number;
   /** Share of all marks found present. Reported only: a low number may be a true fib, not a weak design. */
   survived: number;
-  /** Share of the seven shirt checks that came out "ok" or "changed". */
+  /** Share of all shirt checks that came out "ok" or "changed". */
   checksAnswered: number;
 }
 

@@ -39,6 +39,8 @@ function filed(c: HeldOutCase): TruthTable {
     marks: t.marks === "changed" && !lines && (recolored || has(/garble/)) ? "ambiguous" : t.marks,
     hem: (t.hem === "changed" && !has(/cut|extend/)) || has(/short-print|rescale/) ? "ambiguous" : t.hem,
     numbers: has(/garble/) ? (t.marks === "changed" ? "changed" : "ambiguous") : has(/mirror|melt|merge|narrow|short|rescale|warp|cut|ink|desaturate/) ? "ambiguous" : t.marks === "ambiguous" ? "ambiguous" : "ok",
+    // This generator never draws the shirt in another place.
+    place: "ok",
   };
 }
 
@@ -71,7 +73,8 @@ export type Whole = "caught" | "by-hand" | "passed";
 export const whole = (s: Scored): Whole => {
   if (Object.values(s.said).includes("changed")) return "caught";
   // Unreadable small numbers only matter for garments with small print, so they do not hold a picture back alone.
-  return SHIRT_CHECKS.some((k) => k !== "numbers" && s.said[k] === "unchecked") ? "by-hand" : "passed";
+  // Placement needs the original photo, which these scenes do not have.
+  return SHIRT_CHECKS.some((k) => k !== "numbers" && k !== "place" && s.said[k] === "unchecked") ? "by-hand" : "passed";
 };
 
 export function summarize(all: readonly Scored[]) {

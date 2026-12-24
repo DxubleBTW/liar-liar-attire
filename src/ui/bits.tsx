@@ -28,7 +28,7 @@ const OUTCOME: Record<Outcome, { word: string; tone: string }> = {
   unchecked: { word: "Could not check", tone: "text-soft" },
 };
 export const CHECK_NAME: Record<Finding["check"], string> = {
-  marks: "Squares", order: "Order", hem: "Hem", width: "Width", print: "Print", color: "Color", numbers: "Small numbers", length: "Length", silhouette: "Outline", logo: "Emblem",
+  marks: "Squares", order: "Order", hem: "Hem", width: "Width", print: "Print", color: "Color", numbers: "Small numbers", place: "Where it sits", length: "Length", silhouette: "Outline", logo: "Emblem", outfit: "Other clothes",
 };
 
 const amount = (f: Finding): string | null => {

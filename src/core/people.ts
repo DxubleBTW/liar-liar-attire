@@ -13,7 +13,7 @@ export interface PersonInfo {
 
 export const LABEL: Record<PersonKind, string> = {
   mannequin: "Drawn mannequin",
-  fictional: "Fictional AI-generated person",
+  fictional: "Test photo",
   upload: "Your photo",
 };
 

@@ -2,7 +2,7 @@
  * Every number that decides an outcome lives here, with its reason.
  * Change a number, change the version: saved audits keep the version they were judged with.
  */
-export const THRESHOLDS_VERSION = "2026-12-24.5";
+export const THRESHOLDS_VERSION = "2026-12-24.6";
 
 export const THRESHOLDS = {
   /** Fewest marks we must recognize before we claim to have found the shirt at all. */
@@ -52,12 +52,19 @@ export const THRESHOLDS = {
   /** Numerals have strokes 0.08 of a square wide. Edges softer than this hide them. */
   softForNumbers: 0.085,
   minSquareForNumbers: 26,
+  /** In smaller squares a 9 and a 5 differ by two or three pixels. We then only say whether numbers kept their rough shape. */
+  minSquareForDigits: 44,
   /** How well a numeral must match its printed shape, from -1 to 1. Clear honest ones reach 0.7. */
   numberFit: 0.38,
   /** Folds blur whole areas, so a garbled number must also read this much worse than its neighbors. */
   numberDrop: 0.28,
   /** A fold can swallow a number or two. More than this share, and it is the picture engine losing detail. */
   numberShare: 0.1,
+  /** A number must be this clear before we say it is another one. Folded squares read worse. */
+  numberClear: 0.5,
+  /** Digits are 3 by 5 blocks. How many blocks must speak for another digit, and how many may still disagree with it. */
+  digitLead: 0.7,
+  digitOff: 2,
   /** When this share of all numbers fails, the neighbors failed too and no longer say anything. */
   numbersLost: 0.3,
 } as const;

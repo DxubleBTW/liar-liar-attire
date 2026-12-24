@@ -32,9 +32,9 @@ export const MarkReadingSchema = z.object({
 });
 export type MarkReading = z.infer<typeof MarkReadingSchema>;
 
-export const SHIRT_CHECKS = ["marks", "order", "hem", "width", "print", "color", "numbers"] as const;
-export const PRODUCT_CHECKS = ["color", "length", "silhouette", "print", "logo"] as const;
-export const CheckIdSchema = z.enum([...SHIRT_CHECKS, "length", "silhouette", "logo"]);
+export const SHIRT_CHECKS = ["marks", "order", "hem", "width", "print", "color", "numbers", "place"] as const;
+export const PRODUCT_CHECKS = ["color", "length", "silhouette", "print", "logo", "outfit"] as const;
+export const CheckIdSchema = z.enum([...SHIRT_CHECKS, "length", "silhouette", "logo", "outfit"]);
 export type CheckId = z.infer<typeof CheckIdSchema>;
 
 /** "unchecked" means the evidence was too weak. It is never treated as a pass. */

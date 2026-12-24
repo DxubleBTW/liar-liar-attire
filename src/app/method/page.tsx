@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import sources from "../../../assets/people/sources.json";
+import { PLACE_TOLERANCE } from "@/core/detector/place";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "@/core/detector/thresholds";
-import { FICTIONAL_PEOPLE } from "@/core/people";
+import type { CheckId } from "@/core/domain";
+import { OUTFIT_TOLERANCE } from "@/core/product/outfit";
 import { PRODUCT_LIMITS as P } from "@/core/product/read-product";
-import { photoUrl } from "@/sample/urls";
 import { CHECK_NAME, VerdictTag } from "@/ui/bits";
 import { percent, RUNS, type Run } from "@/ui/results";
 import { SplitBar, SplitKey } from "@/ui/split-bar";
-import type { CheckId } from "@/core/domain";
 
 export const metadata: Metadata = { title: "How we measure", description: "What we check, the limits we use, how often our checker is wrong, and what it cannot see." };
 
@@ -21,7 +19,8 @@ const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: strin
   { check: "width", looks: "Is the print as wide as it is long?", limit: `${T.widthPercent}% too narrow, ${T.widthPercentStretched}% too wide`, why: "A broad body stretches an honest shirt. A tighter limit would call bigger customers a fib." },
   { check: "print", looks: "Do the squares sit on one smooth surface?", limit: `${pct(T.printStray)} of the gap between squares`, why: "Folds move squares a little. A redrawn print moves them more." },
   { check: "color", looks: "Are the dyes right once we remove the light?", limit: `Color distance ${T.colorDistance}`, why: "The white fabric beside each square tells us the light." },
-  { check: "numbers", looks: "Can we still read the small numbers?", limit: `More than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses, so a few may go." },
+  { check: "numbers", looks: "Do the small numbers still say what we printed?", limit: `One clear new number, or more than ${pct(T.numberShare)} garbled`, why: "Small text is the first detail an engine loses. A fold may swallow a few numbers, but it never turns a 2 into an 8." },
+  { check: "place", looks: "Is it worn as a shirt?", limit: `${PLACE_TOLERANCE}% of its length too low`, why: "A perfect print can still be drawn as a skirt." },
 ];
 const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "color", looks: "The fabric against your product drawing, with this person's light removed", limit: `Color distance ${P.color}` },
@@ -29,12 +28,14 @@ const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "logo", looks: "The emblem, at the place it should be", limit: `Match of ${P.logoFit} on a scale of -1 to 1` },
   { check: "length", looks: "Where the hem falls, using the test shirt as the ruler", limit: `${P.length}% of its length` },
   { check: "silhouette", looks: "How wide the garment is, against the test shirt on the same person", limit: `${P.width}% of its width` },
+  { check: "outfit", looks: "Trousers, shoes and everything else below the garment, against the original photo", limit: `${OUTFIT_TOLERANCE}% of that area. Never more than a warning, because the garment itself may be right` },
 ];
 const NOT_CHECKED = [
   "Sleeves, neckline and collar",
   "Whether it would really fit. We never measure a body",
   "A garment made a little wider, because broad bodies do that to honest shirts",
   "A length on a photo that ends above the hem",
+  "Whether results on your customers' photos match ours. Try your own photo set, with permission",
   "The edge of pale fabric in front of a wall of the same shade",
   "Trousers, skirts, dresses and jackets. This version reads tops",
 ];
@@ -95,7 +96,7 @@ export default function MethodPage() {
       <section className="mt-16 bg-sheet py-16" aria-labelledby="results">
         <div className="wrap">
           <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had a second AI try to fool it</h2>
-          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture here is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder.</p>
+          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture in this test is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder. The first six real ones were: our checker missed three things on them, so we added the checks for placement, changed digits and other clothes.</p>
           <div className="mt-6"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
           {now.length > 0 ? (
             <>
@@ -145,23 +146,7 @@ export default function MethodPage() {
         </div>
       </section>
 
-      <section className="wrap pt-20" aria-labelledby="people">
-        <h2 id="people" className="max-w-[20ch] text-[clamp(1.9rem,3.6vw,3rem)]">Nobody in our pictures is real</h2>
-        <p className="mt-4 max-w-[66ch]">The sample uses five drawn mannequins. For the first real Clothsy test we made five portraits of adults who do not exist. Results on made-up people may not match results on your customers&rsquo; photos, so use your own photo set, with permission, before you trust a verdict.</p>
-        <ul className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {FICTIONAL_PEOPLE.map((p) => {
-            const source = sources.find((s) => s.id === p.id);
-            return (
-              <li key={p.id}>
-                <Image src={photoUrl(p.id)} alt={`${p.name}, a fictional AI-generated person in a plain grey shirt`} width={1024} height={1536} sizes="(min-width: 1024px) 18vw, 45vw" className="aspect-[2/3] w-full object-cover" />
-                <p className="mt-2 font-semibold">{p.name}</p>
-                <p className="text-sm text-soft">{p.label}. {source ? `Made ${source.createdAt.slice(0, 10)} with ${source.tool}.` : null}</p>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="mt-8"><Link href="/audits/sample-update" className="btn">Open the sample check</Link></p>
-      </section>
+      <p className="wrap pt-16"><Link href="/audits/sample-update" className="btn">Open the sample check</Link></p>
     </>
   );
 }

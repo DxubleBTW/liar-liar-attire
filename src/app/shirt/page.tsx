@@ -45,7 +45,7 @@ export default function ShirtPage() {
       <section className="mt-24 bg-sheet py-20" aria-labelledby="tougher">
         <div className="wrap">
           <h2 id="tougher" className="max-w-[20ch] text-[clamp(2rem,4vw,3.4rem)]">Big blocks survive a bad picture best</h2>
-          <p className="mt-5 max-w-[62ch] text-lg">Try-on engines soften detail. So we softened honest pictures on purpose and counted how many of our seven checks each design could still answer, on {designs.people} drawn people. Big blocks led every round.</p>
+          <p className="mt-5 max-w-[62ch] text-lg">Try-on engines soften detail. So we softened honest pictures on purpose and counted how many of our eight checks each design could still answer, on {designs.people} drawn people. Big blocks led every round.</p>
           <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_1.15fr]">
             <ul className="grid grid-cols-3 content-start gap-2">
               {RANKED.map((id) => (

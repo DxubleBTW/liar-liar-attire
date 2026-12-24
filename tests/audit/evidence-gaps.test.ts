@@ -86,7 +86,7 @@ describe("several tries of one pair", () => {
 
   it("exports every try, the failed ones with their reason", () => {
     const rows = exportRows(a, { product: (id) => id, person: (id) => id });
-    expect(rows.map((r) => r.attempt)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3]);
+    expect(rows.map((r) => r.attempt)).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3]);
     expect(rows.at(-1)).toMatchObject({ attempt: 3, status: "failed", check: null, outcome: null, headline: "Too slow.", capturedAt: null, latencyMs: null });
   });
 });

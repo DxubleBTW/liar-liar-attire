@@ -7,10 +7,11 @@
 import { SHIRT_CHECKS, type CheckId, type Finding, type MarkState, type Quad, type Reading } from "../domain";
 import { colorDistance, fromLinear, hexToRgb, linearToOklab, toLinear, toOklch, type Oklab, type Rgb } from "../image/color";
 import { clamp, median, type Raster } from "../image/raster";
-import { COLOR_KEYS, COLOR_LAB, FABRIC, type InkColor, type Mark, type ShirtDesign } from "../shirt/design";
+import { BODY, COLOR_KEYS, COLOR_LAB, FABRIC, SHOULDERS, type InkColor, type Mark, type ShirtDesign } from "../shirt/design";
 import { namesFor, type Palette } from "./align";
 import { readHem, type HemReading, type HemStart } from "./hem";
 import { classify, divide, medianRgb, pixelAt, roughLight, type Material } from "./light";
+import { judgePlace, type Worn } from "./place";
 import { THRESHOLDS as T, THRESHOLDS_VERSION } from "./thresholds";
 
 /** Every number the stripes reader adds to THRESHOLDS, with its reason. */
@@ -129,10 +130,10 @@ interface Found {
 }
 
 // ------------------------------------------------------------------ entry
-export function readStripes(image: Raster, design: ShirtDesign): Reading {
+export function readStripes(image: Raster, design: ShirtDesign, before: Raster | null = null): Reading {
   const started = performance.now();
   const found = findStripes(image, design);
-  const findings = found ? judge(image, design, found) : nothingFound();
+  const findings = found ? judge(image, design, found, before) : nothingFound();
   return {
     kind: "test-shirt",
     thresholdsVersion: THRESHOLDS_VERSION,
@@ -705,7 +706,7 @@ function lineEvents(design: ShirtDesign, seen: readonly Seen[], alignment: Align
 
 
 // ------------------------------------------------------------------ findings
-const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e", numbers: "marks" };
+const UNITS: Record<string, Finding["unit"]> = { marks: "marks", order: "marks", hem: "rows", width: "percent", print: "ratio", color: "delta-e", numbers: "marks", place: "percent" };
 
 function unchecked(check: CheckId, headline: string, because: string, extra: Partial<Finding> = {}): Finding {
   return { check, outcome: "unchecked", severity: "none", headline, because, measured: null, expected: null, tolerance: null, unit: UNITS[check]!, confidence: 0, marks: [], regions: [], ...extra };
@@ -719,6 +720,7 @@ const HEADLINE_UNCHECKED = {
   print: "We could not check the print for warping.",
   color: "We could not check the colors.",
   numbers: "We could not check the small numbers.",
+  place: "We could not check where the shirt sits.",
 } as const;
 
 /** Checks the stripes cannot answer at all, whatever the picture. */
@@ -733,7 +735,7 @@ function nothingFound(): Finding[] {
   return SHIRT_CHECKS.map((check) => unchecked(check, HEADLINE_UNCHECKED[check], check in NOT_MEASURABLE ? NOT_MEASURABLE[check as keyof typeof NOT_MEASURABLE] : because));
 }
 
-function judge(image: Raster, design: ShirtDesign, found: Found): Finding[] {
+function judge(image: Raster, design: ShirtDesign, found: Found, before: Raster | null): Finding[] {
   const { results } = found;
   const readable = results.filter((m) => m.state !== "hidden" && m.state !== "unreadable");
   const coverage = readable.length / results.length;
@@ -749,7 +751,26 @@ function judge(image: Raster, design: ShirtDesign, found: Found): Finding[] {
     notMeasured("print"),
     judgeColor(results, coverage),
     notMeasured("numbers"),
+    { check: "place", unit: UNITS.place!, marks: [], ...judgePlace(image, before, found.alignment.flipped ? null : wornAt(design, found)) },
   ];
+}
+
+/** Bare fabric above the first stripe, on every line that was read. The grey strip covers the middle ones only. */
+function wornAt(design: ShirtDesign, { placed, results }: Found): Worn {
+  const top = results.filter((r): r is StripeResult & { seen: Seen } => r.seen !== null).reduce((a, b) => (b.seen.place < a.seen.place ? b : a));
+  const yOf = ({ curve }: Placed, gy: number): number => curve.at(top.seen.place) + curve.slope(top.seen.place) * ((gy - design.originY) / design.pitchY - top.mark.row);
+  const chest = placed.flatMap((p) => {
+    const whites = p.line.bars.flatMap((b) => (b.white ? [b.white] : []));
+    if (whites.length === 0) return [];
+    const light = medianRgb(whites);
+    // Every 12 units from under the collar to just above the first stripe.
+    return Array.from({ length: 13 }, (_, i) => ({ at: { x: p.line.x, y: yOf(p, 172 + i * 12) }, light }));
+  });
+  return {
+    chest,
+    shoulders: { x: median(placed.map((p) => p.line.x)), y: median(placed.map((p) => yOf(p, SHOULDERS))) },
+    length: median(placed.map((p) => Math.abs(yOf(p, BODY.hemY) - yOf(p, BODY.shoulderY)))),
+  };
 }
 
 /** Grows from 0.5 at the tolerance to 1 at twice the tolerance or at zero, then shrinks with missing evidence. */

@@ -23,7 +23,7 @@ describe("compareDesigns", () => {
       sample("stripes", ["present", "present", "hidden", "missing"], ["ok", "changed", "ok", "unchecked"]),
       sample("stripes", ["present", "unreadable", "moved", "present"], ["ok", "ok"], "m2"),
     ]);
-    expect(ranking).toEqual([{ designId: "stripes", pictures: 2, readable: 6 / 8, survived: 4 / 8, checksAnswered: 5 / 14 }]);
+    expect(ranking).toEqual([{ designId: "stripes", pictures: 2, readable: 6 / 8, survived: 4 / 8, checksAnswered: 5 / 16 }]);
   });
 
   it("ranks by checks answered before readable marks, and ignores survival", () => {
@@ -70,7 +70,7 @@ describe("compareDesigns", () => {
       sample("stripes", ["present", "present", "present", "hidden"], ["ok", "ok", "ok", "unchecked", "unchecked", "ok", "unchecked"]),
       sample("blocks", ["present", "present", "hidden", "hidden"], ["ok", "ok"]),
     ]);
-    expect(because).toBe('"stripes" answered 57 percent of the checks and kept 75 percent of its marks readable over 1 picture, ahead of "blocks" at 29 percent and 50 percent.');
+    expect(because).toBe('"stripes" answered 50 percent of the checks and kept 75 percent of its marks readable over 1 picture, ahead of "blocks" at 25 percent and 50 percent.');
     expect(because.match(/\.\s/g)).toBeNull();
   });
 

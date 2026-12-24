@@ -3,9 +3,9 @@
  * We do not guess at text in general: we know the exact shape that was printed, so we compare against it.
  */
 import type { Quad } from "../domain";
-import type { Raster } from "../image/raster";
+import { clamp, median, type Raster } from "../image/raster";
 import type { Mark, ShirtDesign } from "../shirt/design";
-import { digitRects } from "../shirt/digits";
+import { digitRects, GLYPHS, NUMBER_HEIGHT } from "../shirt/digits";
 import { pixelAt } from "./light";
 
 const GRID = 24;
@@ -40,11 +40,60 @@ export interface NumeralReading {
   /** How well the right number fits, from -1 to 1, and how well the best one does. */
   own: number;
   top: number;
+  /** What each digit looks like now. Null when the square shows no clear number. */
+  digits: DigitReading[] | null;
+}
+
+export interface DigitReading {
+  printed: string;
+  /** The digit whose blocks fit best. */
+  looks: string;
+  /** How many of its 15 blocks fit `looks` better than `printed`. 0 when they are the same. */
+  lead: number;
+  /** How many blocks still disagree with `looks`. */
+  off: number;
+}
+
+interface Alignment { dx: number; dy: number; bendX: number; bendY: number }
+
+/** Where a point of the numeral lies on the square, given how the picture bent and moved it. */
+const bent = (a: number, b: number, { dx, dy, bendX, bendY }: Alignment): readonly [number, number] => [a + dx + bendX * (b * b - 0.08), b + dy + bendY * (a * a - 0.13)];
+
+const at = (patch: Float32Array, x: number, y: number): number => {
+  const [px, py] = [x, y].map((v) => Math.min(PATCH - 1, Math.max(0, Math.floor(((v / PATCH_REACH + 1) / 2) * PATCH))));
+  return patch[py! * PATCH + px!]!;
+};
+
+/**
+ * Reads the numeral block by block. An 8 and a 2 share most of their ink, so comparing whole shapes hardly tells them
+ * apart. The two blocks that differ do.
+ */
+function readDigits(patch: Float32Array, mark: Mark, where: Alignment): DigitReading[] | null {
+  const text = String(mark.number);
+  const [w, h] = [(NUMBER_HEIGHT * 2 * mark.rect.h) / 5 / mark.rect.w, (NUMBER_HEIGHT * 2) / 5];
+  const left = -(w * (text.length * 4 - 1)) / 2;
+  const top = -NUMBER_HEIGHT;
+  const block = (digit: number, row: number, col: number): number => {
+    const seen = [-0.22, 0, 0.22].flatMap((j) => [-0.22, 0, 0.22].map((i) => at(patch, ...bent(left + (digit * 4 + col + 0.5 + i) * w, top + (row + 0.5 + j) * h, where))));
+    return seen.reduce((a, b) => a + b, 0) / seen.length;
+  };
+  const cells = [...text].map((char, d) => GLYPHS[char]!.map((line, row) => [...line].map((on, col) => ({ on: on === "1", light: block(d, row, col) }))));
+  const ink = median(cells.flat(2).filter((c) => c.on).map((c) => c.light));
+  const ground = median([-0.62, 0.62].flatMap((b) => [-0.4, -0.2, 0, 0.2, 0.4].map((a) => at(patch, a, b))));
+  if (ink - ground < MIN_CONTRAST) return null;
+  return [...text].map((printed, d) => {
+    const off = (digit: string): number => GLYPHS[digit]!.reduce((sum, line, row) => sum + [...line].reduce((s, on, col) => s + Math.abs(clamp((cells[d]![row]![col]!.light - ground) / (ink - ground), 0, 1) - Number(on)), 0), 0);
+    const own = off(printed);
+    const best = Object.keys(GLYPHS).map((digit) => ({ digit, off: off(digit) })).reduce((a, b) => (b.off < a.off ? b : a));
+    return { printed, looks: best.digit, lead: own - best.off, off: best.off };
+  });
 }
 
 /** Luminance of one square, looked up by position inside it. Built once, then read many times. */
 const PATCH = 48;
 const PATCH_REACH = 0.95;
+/** Lightness between the numeral and its square before we read single blocks. */
+const MIN_CONTRAST = 0.12;
 
 function patchOf(image: Raster, quad: Quad, invert: boolean): Float32Array | null {
   const [tl, tr, br, bl] = quad;
@@ -76,22 +125,20 @@ export function readNumeral(image: Raster, design: ShirtDesign, mark: Mark, quad
   const seen = new Float32Array(GRID * GRID);
   let clearest = new Float32Array(GRID * GRID);
   let own = -1;
+  let where: Alignment = { dx: 0, dy: 0, bendX: 0, bendY: 0 };
   for (const bendX of BENDS) for (const bendY of BENDS) for (const dy of SHIFTS) for (const dx of SHIFTS) {
     for (let j = 0; j < GRID; j++) {
       const b = (((j + 0.5) / GRID) * 2 - 1) * REACH_Y;
       for (let i = 0; i < GRID; i++) {
         const a = (((i + 0.5) / GRID) * 2 - 1) * REACH_X;
-        const x = a + dx + bendX * (b * b - 0.08);
-        const y = b + dy + bendY * (a * a - 0.13);
-        const px = Math.min(PATCH - 1, Math.max(0, Math.floor(((x / PATCH_REACH + 1) / 2) * PATCH)));
-        const py = Math.min(PATCH - 1, Math.max(0, Math.floor(((y / PATCH_REACH + 1) / 2) * PATCH)));
-        seen[j * GRID + i] = patch[py * PATCH + px]!;
+        seen[j * GRID + i] = at(patch, ...bent(a, b, { dx, dy, bendX, bendY }));
       }
     }
     const fit = correlate(seen, mine);
     if (fit > own) {
       own = fit;
       clearest = seen.slice();
+      where = { dx, dy, bendX, bendY };
     }
   }
   let best = mark.number;
@@ -103,7 +150,7 @@ export function readNumeral(image: Raster, design: ShirtDesign, mark: Mark, quad
       best = number;
     }
   }
-  return { best, own, top };
+  return { best, own, top, digits: readDigits(patch, mark, where) };
 }
 
 function correlate(a: Float32Array, b: Float32Array): number {

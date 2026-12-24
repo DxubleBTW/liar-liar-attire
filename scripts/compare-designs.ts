@@ -11,7 +11,7 @@ import { compareDesigns, type DesignSample } from "@/core/shirt/compare";
 import { createDesign, type DesignId } from "@/core/shirt/design";
 import { photoOf, seedOf } from "@/sample/scenario";
 import { MANNEQUINS } from "@/sim/people";
-import { renderShirtTryOn } from "@/sim/render";
+import { renderPerson, renderShirtTryOn } from "@/sim/render";
 
 const DESIGNS: readonly DesignId[] = ["blocks", "grid", "stripes"];
 /** Blur radius in pixels on pictures 768 wide. */
@@ -23,8 +23,9 @@ for (const { blur, name } of LEVELS) {
   const samples: DesignSample[] = [];
   for (const designId of DESIGNS) {
     for (const m of MANNEQUINS) {
-      const { image } = renderShirtTryOn(m, createDesign(designId), { harmless: { ...photoOf(m.id), blur }, seed: seedOf(m.id) });
-      samples.push({ designId, personId: m.id, reading: readTestShirt(image, createDesign(designId)) });
+      const harmless = { ...photoOf(m.id), blur };
+      const { image } = renderShirtTryOn(m, createDesign(designId), { harmless, seed: seedOf(m.id) });
+      samples.push({ designId, personId: m.id, reading: readTestShirt(image, createDesign(designId), renderPerson(m, harmless, seedOf(m.id))) });
       if (m.id === SHOWN.person && blur === SHOWN.blur) {
         await sharp(Buffer.from(image.data), { raw: { width: image.width, height: image.height, channels: 4 } }).removeAlpha().jpeg({ quality: 88 }).toFile(path.join("public", "sample", `design-${designId}.jpg`));
       }

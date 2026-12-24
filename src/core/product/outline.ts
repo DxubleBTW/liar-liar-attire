@@ -16,11 +16,11 @@ const nearestShade = (lab: Oklab, dyes: readonly { lab: Oklab }[]): number =>
 
 export interface HemWalk { gx: number; endsAt: number | null; why: "found" | "picture-edge" | "same-color" | "unclear" }
 
-/** What the person wears below, read from their photo well under any top. */
-export function trousersOf(before: Raster, cal: Calibration): Oklab | null {
+/** What the person wears below, read from a picture well under any top. */
+export function trousersOf(picture: Raster, cal: Calibration): Oklab | null {
   const seen = [-60, -30, 30, 60].flatMap((dx) => [130, 170, 210, 250].flatMap((dy) => {
     const p = cal.at(BODY.center + dx, BODY.hemY + dy);
-    const c = pixelAt(before, p.x, p.y);
+    const c = pixelAt(picture, p.x, p.y);
     return c ? [linearToOklab(...divide(c, cal.light(BODY.center + dx, BODY.hemY)))] : [];
   }));
   if (seen.length < 8) return null;
@@ -32,7 +32,7 @@ export function trousersOf(before: Raster, cal: Calibration): Oklab | null {
  * Walks down the garment. Above the hem the picture shows the garment's own colors. Below it, it shows what the photo
  * showed before, or more of the trousers where the old top used to be. The hem is where one gives way to the other.
  */
-export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes: readonly Dye[], gx: number, hemY: number, below: Oklab | null): HemWalk {
+export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes: readonly Dye[], gx: number, hemY: number, below: readonly Oklab[]): HemWalk {
   const from = hemY * 0.62;
   const until = hemY + 420;
   const step = 5;
@@ -49,7 +49,7 @@ export function walkToHem(image: Raster, before: Raster, cal: Calibration, dyes:
     }
     const lab = linearToOklab(...divide(now, light));
     const old = linearToOklab(...divide(then, light));
-    const [own, other] = [nearest(lab, dyes), Math.min(dyeDistance(lab, old), below ? dyeDistance(lab, below) : Infinity)];
+    const [own, other] = [nearest(lab, dyes), Math.min(dyeDistance(lab, old), ...below.map((b) => dyeDistance(lab, b)))];
     // Clear votes count fully. When both explain the pixel equally well, it says nothing.
     votes.push(Math.max(-1, Math.min(1, (other - own) / 6)));
   }

@@ -8,8 +8,8 @@ import { MANNEQUINS } from "@/sim/people";
 import { renderPerson, renderShirtTryOn } from "@/sim/render";
 
 const read = (who: number, lies: Lie[] = [], harmless: Partial<Harmless> = {}, id: DesignId = "blocks"): Reading => {
-  const design = createDesign(id);
-  return readTestShirt(renderShirtTryOn(MANNEQUINS[who]!, design, { lies, harmless: { ...CALM, ...harmless }, seed: who + 1 }).image, design);
+  const [body, design, all, seed] = [MANNEQUINS[who]!, createDesign(id), { ...CALM, ...harmless }, who + 1];
+  return readTestShirt(renderShirtTryOn(body, design, { lies, harmless: all, seed }).image, design, renderPerson(body, all, seed));
 };
 const finding = (reading: Reading, check: CheckId): Finding => reading.findings.find((f) => f.check === check)!;
 const changed = (reading: Reading): CheckId[] => reading.findings.filter((f) => f.outcome === "changed").map((f) => f.check);
@@ -132,7 +132,7 @@ describe("weak evidence", () => {
   it("checks nothing when there is no test shirt in the picture", () => {
     for (const image of [renderPerson(MANNEQUINS[0]!), createRaster(600, 900, [240, 240, 240, 255])]) {
       const reading = readTestShirt(image, createDesign("blocks"));
-      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(7).fill("unchecked"));
+      expect(reading.findings.map((f) => f.outcome)).toEqual(Array(8).fill("unchecked"));
       expect(reading.findings.every((f) => f.because.length > 10)).toBe(true);
     }
   });

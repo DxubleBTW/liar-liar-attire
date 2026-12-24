@@ -13,7 +13,7 @@ export type ShirtCheck = (typeof SHIRT_CHECKS)[number];
 /** One word per finding: "minor" and "major" are changed findings of that severity. */
 export type State = "ok" | "minor" | "major" | "unchecked";
 
-const UNIT: Record<string, Finding["unit"]> = { color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio" };
+const UNIT: Record<string, Finding["unit"]> = { color: "delta-e", length: "percent", silhouette: "percent", print: "ratio", logo: "ratio", outfit: "percent" };
 
 export function finding(check: CheckId, state: State, extra: Partial<Finding> = {}): Finding {
   const outcome = state === "minor" || state === "major" ? "changed" : state;

@@ -10,7 +10,7 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought our first twelve Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we bought eighteen Clothsy try-ons. [What they showed](#what-the-first-real-try-ons-showed) is below, and the last six are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -50,6 +50,8 @@ A one-minute tour:
 3. Open the Orchard Check Top on Mannequin 4. The page shows both pictures, the changed areas, the reason and what to do next.
 4. Open the sample shop and look at the same top. The shop shows the product photo instead of the redrawn preview.
 
+Then open **Real check** in the menu. It holds eight pictures Clothsy made for us, unchanged, with our verdict on six previews and the time each one took.
+
 To watch a check run from start to finish, open **Run your own check**. It uses a pretend engine and costs nothing.
 
 ![A check of six products on five people. It lists what got worse and better since the last check, with the pictures from before and now.](docs/images/check.jpg)
@@ -62,22 +64,22 @@ A second AI coding agent wrote two picture generators, A and B, without seeing h
 |---|---|---|---|
 | Test shirt, first run, generator A | 125 of 160 (78%) | 11 of 160 (7%) | 16 of 40 (40%) |
 | Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
-| Test shirt, today, generator B | 165 of 192 (86%) | 21 of 192 (11%) | 2 of 40 (5%) |
+| Test shirt, today, generator B | 164 of 192 (85%) | 22 of 192 (11%) | 7 of 40 (18%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
-| Products, today, generator B | 190 of 199 (95%) | 0 of 199 (0%) | 3 of 40 (8%) |
+| Products, today, generator B | 197 of 199 (99%) | 1 of 199 (1%) | 0 of 40 (0%) |
 
-The rest went to a person. Scores move with the scenes: the same shirt checker caught 181 of 197 on the set before this one. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+The rest went to a person. Scores move with the scenes: the same shirt checker called 2 of 40 honest pictures a fib on the set before this one, and 7 of 40 on this one. In all seven, an arm lay across the shirt. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
-npx tsx eval/blind.ts shirts 7004 40
-npx tsx eval/blind.ts products 7004 40
+npx tsx eval/blind.ts shirts 7005 40
+npx tsx eval/blind.ts products 7005 40
 ```
 
 ## What the first real try-ons showed
 
-Twelve pictures are far too few for a score, so read these as examples. Each try-on took 15 to 23 seconds.
+Eighteen pictures are far too few for a score, so read these as examples. Each try-on took 15 to 23 seconds.
 
 **Six test shirts.** We put three test-shirt designs on two test photos through the Clothsy API:
 
@@ -88,14 +90,26 @@ Twelve pictures are far too few for a score, so read these as examples. Each try
 
 Our checker missed the last three at first. It now reads each digit, checks that the shirt sits on the shoulders, and compares the rest of the outfit with the original photo. We tuned it on these six pictures, so catching them now proves nothing by itself.
 
-**Six products.** Then we put three sample products on the same two test photos. The top was not put on in any of the six. The chest still showed the old top, and in four pictures the new one hung below it like a skirt. The checker held back five of the six, but for the wrong reasons, such as a changed color, and it let one through with a warning. It now asks first whether the top was put on at all, and it holds back all six for that reason. We tuned that check on these pictures too.
+**Six products, first go.** Then we put three sample products on the same two test photos. The top was not put on in any of the six. The chest still showed the old top, and in four pictures the new one hung below it like a skirt. The checker held back five of the six, but for the wrong reasons, such as a changed color, and it let one through with a warning. It now asks first whether the top was put on at all, and it holds back all six for that reason. We tuned that check on these pictures too.
 
-We may have caused this ourselves. Clothsy asks for a product photo, and we had sent flat drawings with long titles. The app now sends pictures that look like shop photos, with short product names. We have not tried those on Clothsy yet.
+This was most likely our own doing. Clothsy asks for a product photo, and we had sent flat drawings with long titles.
+
+**Six products, second go.** We sent the same three products on the same two photos again, now as pictures that look like shop photos, with short names. This time Clothsy put the new top on in all six. The trousers and shoes stayed the same, all 11 stripes were there and the checks lined up. What slipped was small:
+
+| Product | Person A | Person C |
+|---|---|---|
+| Harbor Stripe Tee | Safe to show | By hand. The grey neckband came out navy |
+| Halfmoon Logo Tee | By hand. The emblem is 18% wider and 12% shorter | By hand. The emblem is 16% wider and 8% shorter |
+| Orchard Check Top | Warning. The green is lighter | Warning. The green is lighter |
+
+The green on the test shirt had come out lighter on both people too, before we tried the green top.
+
+We looked at all six pictures by eye before we trusted the checker. It had missed the navy neckband, it said the emblem had moved when it was stretched, and it could not read the outline of a white shirt on a pale wall. We fixed those three, and the verdicts above are the new ones. The limits were set on these same pictures, so they show what the checker does, not how often it is right.
 
 ## What it cannot see
 
 - It reads tops. Trousers, skirts, dresses and jackets are not supported yet.
-- It does not check sleeves, necklines or collars.
+- It does not check sleeves, or the shape of a neckline or collar. It does check the color of the neckband.
 - It compares trousers and shoes with the original photo, but a change there only leads to a warning.
 - On the test shirt, it often misses a change that is only in the width (17 of 23 missed), the print surface (11 of 26) or the color (13 of 28). Missing or moved squares give most fibs away.
 - It never says whether a garment fits. It does not measure bodies, recognize faces or label body shapes.

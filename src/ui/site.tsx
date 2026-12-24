@@ -10,7 +10,8 @@ export const Mark = ({ className = "size-8" }: { className?: string }) => (
 );
 
 const LINKS = [
-  { href: "/audits/sample-update", label: "Sample check", short: "Check" },
+  { href: "/audits/sample-update", label: "Sample check", short: "Sample" },
+  { href: "/audits/clothsy-real", label: "Real check", short: "Real" },
   { href: "/shop", label: "Sample shop", short: "Shop" },
   { href: "/shirt", label: "Test shirt", short: "Shirt" },
   { href: "/method", label: "How we measure", short: "Method" },
@@ -42,7 +43,7 @@ export function SiteFooter() {
         <div className="max-w-[56ch]">
           <p className="font-display text-2xl font-extrabold">AI try-on can fib. Your shop doesn&rsquo;t have to.</p>
           <p className="mt-4 text-[#cfc9d6]">
-            Everything in the sample is simulated. We drew the people, made up the shop and planted the fibs to show how the check works. None of it is a measurement of Clothsy or of any other try-on engine.
+            Everything in the sample is simulated. We drew the people, made up the shop and planted the fibs to show how the check works. None of it is a measurement of Clothsy or of any other try-on engine. The real check is separate: Clothsy made those pictures, and we saved them unchanged.
           </p>
           <p className="mt-3 text-[#cfc9d6]">Made for HackTheFashion Global&rsquo;26. Built on the Clothsy API, not run or endorsed by Clothsy.</p>
         </div>

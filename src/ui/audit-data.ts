@@ -3,14 +3,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import type { Audit } from "@/core/domain";
-import { SAMPLE_FIRST, SAMPLE_UPDATE } from "@/sample";
+import { builtIn } from "@/sample";
 import { getApp } from "@/server/app-instance";
-
-const SAMPLES: Record<string, Audit> = { [SAMPLE_FIRST.id]: SAMPLE_FIRST, [SAMPLE_UPDATE.id]: SAMPLE_UPDATE };
 
 export const loadAudit = cache(async (id: string): Promise<Audit | null> => {
   if (!/^[a-z0-9-]{3,64}$/.test(id)) return null;
-  return SAMPLES[id] ?? (await getApp().engine.get(id));
+  return builtIn(id) ?? (await getApp().engine.get(id));
 });
 
 /** True in the browser that started this check, or opened its unlock link. Samples keep decisions in the browser instead. */

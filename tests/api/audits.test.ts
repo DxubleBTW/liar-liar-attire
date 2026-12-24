@@ -216,7 +216,7 @@ describe("the sample audits", () => {
     ];
     for (const res of replies) {
       expect(res.status).toBe(409);
-      expect(await errorOf(res)).toEqual({ code: "conflict", message: "The sample audit cannot be changed here. Start your own check to keep decisions." });
+      expect(await errorOf(res)).toEqual({ code: "conflict", message: "This check ships with the app, so it cannot be changed here. Start your own check to keep decisions." });
     }
     expect(app.sampleAudit("sample-first")).toEqual(audit);
   });
@@ -261,10 +261,12 @@ describe("retrying a run", () => {
     expect((await retry(app, audit.id, "no-such-run")).status).toBe(404);
     expect((await retry(app, "audit-nope", audit.runs[0]!.id)).status).toBe(404);
     expect((await retry(app, "Bad Id!", audit.runs[0]!.id)).status).toBe(400);
-    const sample = app.sampleAudit("sample-first")!;
-    const sampleReply = await retry(app, sample.id, sample.runs[0]!.id);
-    expect(sampleReply.status).toBe(409);
-    expect(await errorOf(sampleReply)).toEqual({ code: "conflict", message: MESSAGES.sampleReadOnly });
+    for (const id of ["sample-first", "clothsy-real"]) {
+      const shipped = app.sampleAudit(id)!;
+      const reply = await retry(app, shipped.id, shipped.runs[0]!.id);
+      expect(reply.status).toBe(409);
+      expect(await errorOf(reply)).toEqual({ code: "conflict", message: MESSAGES.sampleReadOnly });
+    }
     expect((await retry(app, audit.id, audit.runs[0]!.id, { origin: "https://evil.example" })).status).toBe(403);
     expect(await app.engine.get(audit.id)).toEqual(audit);
   });
@@ -290,6 +292,17 @@ describe("the gate", () => {
       expect(reply.reason).toBe(c.decision!.reason);
       if (verdict === "warn") expect(reply).toMatchObject({ show: "caption", image: `/sample/${image}.jpg`, caption: c.decision!.shopperCaption });
       if (verdict === "check") expect(reply).toMatchObject({ show: "photo", image: null, caption: null });
+    }
+  });
+
+  it("calls the real check what it is and points at its shipped pictures", async () => {
+    const app = makeApp(null);
+    const audit = app.sampleAudit("clothsy-real")!;
+    for (const c of matrix(audit)) {
+      const reply = await gate(app, { audit: audit.id, product: c.productId, person: c.personId });
+      expect(reply.mode).toBe("replay");
+      if (c.final === "check") expect(reply).toMatchObject({ show: "photo", image: null });
+      else expect(reply).toMatchObject({ show: c.final === "safe" ? "preview" : "caption", image: `/sample/${c.runs.find(isDone)!.state.image}.jpg`, label: "AI-generated try-on" });
     }
   });
 

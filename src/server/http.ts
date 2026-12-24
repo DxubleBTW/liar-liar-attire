@@ -18,7 +18,7 @@ export const MESSAGES = {
   tooLarge: "This request is too large.",
   tooMany: "Too many requests in a short time. Please wait a little, then try again.",
   notFound: "We could not find that.",
-  sampleReadOnly: "The sample audit cannot be changed here. Start your own check to keep decisions.",
+  sampleReadOnly: "This check ships with the app, so it cannot be changed here. Start your own check to keep decisions.",
 } as const;
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } as const;

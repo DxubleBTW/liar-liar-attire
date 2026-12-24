@@ -18,7 +18,7 @@ Every route lives under `src/app/api` and calls a handler in `src/server/routes`
 - Per-client limits tell clients apart by a hash of the first `x-forwarded-for` entry, but only when `TRUST_PROXY` is `yes`. Otherwise every client shares one key and so shares every per-client limit. These limits are kept in memory in each process.
 - An audit id is 3 to 64 characters of `a-z`, `0-9` and `-`, and must start with a letter or digit.
 - Anyone with an audit's address can read it. Changing it needs the key in the `lla_edit_<id>` cookie. The browser that created the audit gets the cookie, and so does one that opens the unlock link. Without it, retry, delete and override reply **403** `read-only`. The store keeps only the SHA-256 of a key (`server/audit-keys.ts`).
-- The sample audits `sample-first` and `sample-update` can be read and exported. Anything that would change them gets 409 `conflict`: "The sample audit cannot be changed here. Start your own check to keep decisions."
+- Three audits ship with the app: `sample-first` and `sample-update` are simulated, `clothsy-real` holds real Clothsy results. They can be read and exported. Anything that would change them gets 409 `conflict`: "This check ships with the app, so it cannot be changed here. Start your own check to keep decisions."
 
 ## Audits
 

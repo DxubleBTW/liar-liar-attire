@@ -1,6 +1,7 @@
 /**
- * Builds the sample audit that ships with the app: two simulated audits of the same shop, before and after a
- * pretend engine update. Usage: npx tsx scripts/build-sample.ts
+ * Builds the audits that ship with the app: two simulated audits of the same shop, before and after a pretend
+ * engine update, and one of the real Clothsy pictures in assets/replay. The real pictures were bought once and are
+ * only read again here, so building is free. Usage: npm run build:sample
  */
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -11,7 +12,9 @@ import { DRAWN_PEOPLE } from "@/core/people";
 import { fibsFor, photoOf, seedOf, SIMULATED_ENGINES, type SimulatedEngine } from "@/sample/scenario";
 import { createEngine } from "@/server/engine";
 import { createPhotoSource } from "@/server/photos";
+import { createReplayProvider } from "@/server/providers/replay";
 import { createSimulatedProvider } from "@/server/providers/simulated";
+import { createReplayPack } from "@/server/replay-pack";
 import { createMemoryStore } from "@/server/store/memory-store";
 
 const PICTURES = path.join("public", "sample");
@@ -25,6 +28,15 @@ const photos = createPhotoSource({ uploads: null });
 /** A fixed clock keeps the files the same on every build. */
 const START = Date.parse("2026-12-24T14:00:00.000Z");
 
+async function ship(audit: Audit): Promise<Audit> {
+  for (const run of audit.runs.filter(isDone)) {
+    const blob = await store.blobs.get(run.state.image);
+    if (blob) await writeFile(path.join(PICTURES, `${run.state.image}.jpg`), blob.bytes);
+  }
+  await writeFile(path.join(DATA, `${audit.id}.json`), `${JSON.stringify(audit)}\n`);
+  return audit;
+}
+
 async function build(engineName: SimulatedEngine, id: string, day: number, baselineId: string | null): Promise<Audit> {
   let tick = 0;
   const engine = createEngine({
@@ -33,16 +45,20 @@ async function build(engineName: SimulatedEngine, id: string, day: number, basel
     provider: () => createSimulatedProvider({ plan: (r) => ({ lies: fibsFor(engineName, r.personId, r.garment), harmless: photoOf(r.personId), seed: seedOf(r.personId) }) }),
   });
   await engine.create({ id, name: `Halfmoon Supply, ${SIMULATED_ENGINES[engineName].toLowerCase()}`, mode: "simulated", scenario: engineName, productIds: PRODUCTS.map((p) => p.id), personIds: DRAWN_PEOPLE.map((p) => p.id), control: true, baselineId });
-  const audit = await engine.advance(id, 10 * 60_000);
-  for (const run of audit.runs.filter(isDone)) {
-    const blob = await store.blobs.get(run.state.image);
-    if (blob) await writeFile(path.join(PICTURES, `${run.state.image}.jpg`), blob.bytes);
-  }
-  await writeFile(path.join(DATA, `${id}.json`), `${JSON.stringify(audit)}\n`);
-  return audit;
+  return ship(await engine.advance(id, 10 * 60_000));
 }
 
-const audits = [await build("first", "sample-first", -7, null), await build("update", "sample-update", 0, "sample-first")];
+/** Dated when the last picture was made. Each reading still says which limits judged it. */
+async function buildReal(id: string, name: string): Promise<Audit> {
+  const pack = createReplayPack(path.join("assets", "replay"));
+  const saved = await pack.summary();
+  if (!saved) throw new Error("assets/replay holds no saved Clothsy results. Run save-replay first.");
+  const engine = createEngine({ store, photos, now: () => new Date(saved.to), provider: () => createReplayProvider(pack) });
+  await engine.create({ id, name, mode: "replay", productIds: saved.productIds, personIds: saved.personIds, repeats: saved.repeats, control: false, baselineId: null });
+  return ship(await engine.advance(id, 10 * 60_000));
+}
+
+const audits = [await build("first", "sample-first", -7, null), await build("update", "sample-update", 0, "sample-first"), await buildReal("clothsy-real", "Real Clothsy check")];
 for (const p of DRAWN_PEOPLE) await writeFile(path.join(PICTURES, `photo-${p.id}.jpg`), (await photos.photo(p.id))!.bytes);
 
 for (const audit of audits) {

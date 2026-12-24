@@ -2,10 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { preload } from "react-dom";
 import { getProduct } from "@/catalog/products";
-import { cell, compare, matrix, shirtRun, verdictCounts } from "@/core/audit";
+import { cell, compare, leadRun, matrix, shirtRun, speed, verdictCounts } from "@/core/audit";
 import { isDone } from "@/core/domain";
 import { personName } from "@/core/people";
-import { SAMPLE_FIRST, SAMPLE_UPDATE as audit } from "@/sample";
+import { REAL_CHECK, SAMPLE_FIRST, SAMPLE_UPDATE as audit } from "@/sample";
 import { pictureUrl } from "@/sample/urls";
 import { VerdictTag } from "@/ui/bits";
 import { Drawing } from "@/ui/drawing";
@@ -28,6 +28,9 @@ export default function Home() {
   const drifts = compare(SAMPLE_FIRST, audit);
   const better = drifts.filter((d) => d.drift === "better").length;
   const worse = drifts.filter((d) => d.drift === "worse").length;
+  const real = matrix(REAL_CHECK);
+  const wait = speed(REAL_CHECK)!;
+  const worn = real.filter((c) => leadRun(REAL_CHECK, c)?.state.reading.findings.some((f) => f.check === "place" && f.outcome === "ok")).length;
 
   return (
     <>
@@ -75,6 +78,33 @@ export default function Home() {
             <p className="mt-1 text-soft">Three verdicts, each with a reason and a next step. If we could not check something, we say so. It never counts as a pass.</p>
           </li>
         </ol>
+      </section>
+
+      <section className="wrap grid gap-x-16 gap-y-10 pt-28 lg:grid-cols-[1fr_1.35fr]" aria-labelledby="real">
+        <div>
+          <h2 id="real" className="max-w-[14ch] text-[clamp(2rem,4vw,3.4rem)]">Then we tried it on real Clothsy pictures</h2>
+          <p className="mt-5 max-w-[46ch] text-lg">Clothsy put the new top on the person in {worn} of {real.length} previews. The small things are what slipped, and those are easy to miss by eye.</p>
+          <dl className="mt-7 flex flex-wrap gap-x-10 gap-y-3 tabular-nums">
+            {[["Usual wait", wait.median], ["Slowest", wait.slowest]].map(([k, ms]) => (
+              <div key={k}><dt className="text-[0.95rem] text-soft">{k}</dt><dd className="font-display text-3xl font-extrabold">{(Number(ms) / 1000).toFixed(1)} s</dd></div>
+            ))}
+          </dl>
+          <Link href={`/audits/${REAL_CHECK.id}`} className="btn mt-8">Open the real check</Link>
+        </div>
+        <div>
+          <ul>
+            {real.map((c) => (
+              <li key={c.key} className="border-t border-line first:border-t-2 first:border-ink">
+                <Link href={`/audits/${REAL_CHECK.id}/${c.productId}/${c.personId}`} className="group grid grid-cols-[4rem_1fr] items-center gap-x-5 gap-y-2 py-4 no-underline sm:grid-cols-[4rem_1fr_auto]">
+                  <span className="block size-16"><Drawing garment={c.productId} /></span>
+                  <span><span className="block font-semibold">{getProduct(c.productId).name} on <span className="whitespace-nowrap">{personName(c.personId)}</span></span><span className="block group-hover:underline">{c.decision?.reason}</span></span>
+                  <VerdictTag verdict={c.final} className="max-sm:col-start-2 max-sm:justify-self-start" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-line pt-4 text-[0.95rem] text-soft">Six pictures are examples, not a score. We set some limits after looking at them.</p>
+        </div>
       </section>
 
       <section className="mt-28 bg-sheet py-20" aria-labelledby="door">

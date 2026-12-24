@@ -7,7 +7,7 @@ import { PRODUCTS } from "@/catalog/products";
 import { compare, matrix, sameKind } from "@/core/audit";
 import { AuditSchema, isDone, VERDICT_LABEL, type Audit, type Verdict } from "@/core/domain";
 import { personName } from "@/core/people";
-import { SAMPLE_FIRST, SAMPLE_UPDATE } from "@/sample";
+import { builtIn } from "@/sample";
 import { createFileStore } from "@/server/store/file-store";
 import { isName } from "@/server/store/memory-store";
 import { readSettings } from "./live-session";
@@ -22,7 +22,6 @@ export interface CheckDeps {
 export type FailOn = "worse" | "check";
 
 const USAGE = "Usage: npm run check:audit -- --audit <id> [--fail-on worse|check] [--json]";
-const SAMPLES: Record<string, Audit> = { [SAMPLE_FIRST.id]: SAMPLE_FIRST, [SAMPLE_UPDATE.id]: SAMPLE_UPDATE };
 
 export interface PreviewLine {
   productId: string;
@@ -60,8 +59,8 @@ const productName = (id: string): string => PRODUCTS.find((p) => p.id === id)?.n
 const isAuditId = (id: string): boolean => AuditSchema.shape.id.safeParse(id).success && isName(id);
 
 async function loadAudit(id: string, deps: CheckDeps): Promise<Audit | null> {
-  const sample = SAMPLES[id];
-  if (sample) return sample;
+  const shipped = builtIn(id);
+  if (shipped) return shipped;
   const raw = await createFileStore(readSettings(deps.env, deps.cwd).dataDir).records.read("audits", id);
   if (raw === null) return null;
   const parsed = AuditSchema.safeParse(raw);

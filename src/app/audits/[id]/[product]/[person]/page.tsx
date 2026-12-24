@@ -95,7 +95,7 @@ export default async function EvidencePage(props: Props) {
                 <div><h2 id="own" className="text-2xl">What we see on the product</h2><p className="mt-1 text-soft">Compared with this drawing of the real garment.</p></div>
               </div>
               <ul className="mt-5">{run.state.reading.findings.map((f) => <EvidenceRow key={f.check} finding={f} />)}</ul>
-              <p className="border-t border-line pt-4 text-[0.95rem] text-soft">Not part of this check: sleeves, neckline, how the fabric feels, and whether it fits. A try-on picture cannot prove fit.</p>
+              <p className="border-t border-line pt-4 text-[0.95rem] text-soft">Not part of this check: sleeves, the shape of the neckline, how the fabric feels, and whether it fits. A try-on picture cannot prove fit.</p>
             </section>
 
             <section className="mt-12 border-t-2 border-ink pt-6" aria-labelledby="ruler">

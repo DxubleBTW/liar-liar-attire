@@ -69,7 +69,7 @@ export default async function ShirtEvidence({ params }: Props) {
               );
             })}
           </dl>
-          <h2 className="mt-12 text-2xl">Seven checks, one by one</h2>
+          <h2 className="mt-12 text-2xl">The checks, one by one</h2>
           <ul className="mt-4">{reading.findings.map((f) => <EvidenceRow key={f.check} finding={f} />)}</ul>
         </div>
       </div>

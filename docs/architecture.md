@@ -11,7 +11,7 @@ Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit pu
 | `src/core` | Pure logic with no disk or network. `domain.ts` holds every schema. `detector/` reads the test shirt. `product/` reads a product, using the test shirt on the same person as a ruler. `shirt/` defines the test-shirt designs. `verdict.ts` turns findings into a verdict. `audit.ts` builds the product-by-person matrix, compares two audits and builds export rows. |
 | `src/sim` | The known-lie simulator. It draws mannequins wearing a garment, with or without lies we inject. |
 | `src/catalog` | Halfmoon Supply, a made-up shop with six garments drawn from code. |
-| `src/sample` | Two shipped simulated audits, `sample-first` and `sample-update`, and the scenario that made them. Their pictures are in `public/sample`. |
+| `src/sample` | The three audits that ship with the app, and the scenario behind the simulated ones. `sample-first` and `sample-update` are simulated. `clothsy-real` holds the real results from `assets/replay`, read by today's checker. `npm run build:sample` makes all three, and their pictures are in `public/sample`. |
 | `src/shared/api.ts` | Request and reply schemas that pages and server both import. |
 | `src/ui` | React components, including `TryOnGate` (`try-on-gate.tsx`) for shops. |
 | `src/cli`, `scripts` | Command-line tools. Each `scripts/*.ts` file is an entry point that calls `src/cli`. The paid tools are `first-live-test` and `live-check`. `save-replay` copies a live audit into the replay pack. `check:audit` is a check for a shop's CI. |
@@ -57,7 +57,7 @@ flowchart TD
 Each audit has one `mode` (`MODES` in `core/domain.ts`). Every finished run records a `source` with its mode.
 
 - **Simulated.** `providers/simulated.ts` draws a drawn mannequin wearing the garment, with the lies that `sample/scenario.ts` asks for. It ignores the person photo bytes, never calls Clothsy and costs nothing. Its latency is our drawing time. Both sample audits are simulated.
-- **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. Each run keeps the original `tryOnId`, `capturedAt` and latency. `App.replay.summary()` (from `summary()` in `replay-pack.ts`) lists the products and people with intact saved files. A person counts only when the pack holds their `blocks` test shirt. When the summary is not null, the new-check page offers "Saved Clothsy results" and starts a replay audit. A broken index logs one warning and the page shows only the pretend engines. That folder does not exist yet, so today the choice does not appear.
+- **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. Each run keeps the original `tryOnId`, `capturedAt` and latency. `App.replay.summary()` (from `summary()` in `replay-pack.ts`) lists the products and people with intact saved files. A person counts only when the pack holds their `blocks` test shirt. When the summary is not null, the new-check page offers "Saved Clothsy results" and starts a replay audit. A broken index logs one warning and the page shows only the pretend engines. The same pack feeds the shipped audit `clothsy-real`.
 - **Live.** `providers/live.ts` calls Clothsy through the `clothsy-ai` SDK. Every paid call needs a ledger reservation first. See `credits.md`.
 
 How they are kept apart:

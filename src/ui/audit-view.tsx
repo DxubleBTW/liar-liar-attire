@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { capturedBetween, compare, leadRun, matrix, progress, shirtRun, speed, verdictCounts, type CellDrift, type MatrixCell } from "@/core/audit";
 import { VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
 import { personInfo } from "@/core/people";
-import { isSampleId, photoUrl, pictureUrl } from "@/sample/urls";
+import { isBuiltIn, photoUrl, pictureUrl } from "@/sample/urls";
 import { ApiErrorSchema, AuditReplySchema } from "@/shared/api";
 import { pictureLabel, when } from "./bits";
 import { DriftIcon, VerdictIcon } from "./icons";
@@ -19,7 +19,7 @@ const SHORT: Record<Verdict, string> = { safe: "Safe", warn: "Warning", check: "
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
 export function AuditView({ audit: loaded, baseline, products, canEdit }: { canEdit: boolean; audit: Audit; baseline: Audit | null; products: readonly ProductLabel[] }) {
-  const sample = isSampleId(loaded.id);
+  const sample = isBuiltIn(loaded.id);
   const { audit: live, problem, resume, replace } = useAdvancing(loaded);
   const { overrides } = useSampleOverrides(loaded.id, sample);
   const audit = useMemo(() => (sample ? { ...live, overrides } : live), [live, overrides, sample]);
@@ -37,10 +37,11 @@ export function AuditView({ audit: loaded, baseline, products, canEdit }: { canE
       <div className="wrap pt-10">
         <div className="flex flex-wrap items-center gap-3">
           <span className="stamp">{audit.mode === "simulated" ? "Simulated" : audit.mode === "replay" ? "Saved Clothsy results" : "Live Clothsy results"}</span>
-          <span className="text-[0.95rem] text-soft">{sample ? "Sample date" : "Checked"} {when(audit.createdAt)}</span>
+          {sample && made ? null : <span className="text-[0.95rem] text-soft">{sample ? "Sample date" : "Checked"} {when(audit.createdAt)}</span>}
         </div>
         <h1 className="mt-3 text-[clamp(2.1rem,4.6vw,3.8rem)]">{audit.name}</h1>
         {made ? <p className="mt-3 max-w-[68ch] text-soft">Clothsy made these pictures {when(made.from) === when(made.to) ? `on ${when(made.from)}` : `between ${when(made.from)} and ${when(made.to)}`}. We saved them unchanged.</p> : null}
+        {sample && made ? <p className="mt-2 max-w-[68ch] text-soft">We set some of our limits after looking at these same pictures. So this shows what the checker does, not how often it is right.</p> : null}
         {audit.mode === "simulated" ? (
           <p className="mt-3 max-w-[68ch] text-soft">Our own simulator drew these pictures and we planted the fibs. This shows how a check works. It is not a result about Clothsy.</p>
         ) : null}
@@ -220,7 +221,7 @@ function DriftList({ drifts, audit, baseline, nameOf }: { drifts: readonly CellD
     <section className="wrap mt-12" aria-labelledby="drift">
       <h2 id="drift" className="text-3xl">{changed ? "What changed since the last check" : waiting ? "Comparing with the last check" : compared ? "Nothing changed in what we compared" : "Nothing to compare yet"}</h2>
       <p className="mt-2 max-w-[68ch] text-soft">
-        Compared with <Link className="underline" href={`/audits/${baseline.id}`}>{baseline.name}</Link>{isSampleId(audit.id) ? ", sample date " : ", checked "}{when(baseline.createdAt)}.{" "}
+        Compared with <Link className="underline" href={`/audits/${baseline.id}`}>{baseline.name}</Link>{isBuiltIn(audit.id) ? ", sample date " : ", checked "}{when(baseline.createdAt)}.{" "}
         {compared} {compared === 1 ? "preview" : "previews"} compared: {worse.length} got worse, {better.length} got better, {same} stayed the same. {rest}
       </p>
       <ul className="mt-6 grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
@@ -330,7 +331,7 @@ function Take({ audit, sample, canEdit }: { audit: Audit; sample: boolean; canEd
         <button type="button" className="btn btn-small btn-plain" onClick={() => window.print()}>Print report</button>
         <button type="button" className="btn btn-small btn-plain" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setCopied(true), () => setError("Copy the address from your browser’s address bar."))}>{copied ? "Link copied" : "Copy link"}</button>
       </div>
-      <p className="mt-3 max-w-[52ch] text-[0.95rem] text-soft">{sample ? "Decisions you make on this sample stay in this browser and are not part of the downloads." : canEdit ? "Anyone with the link can read this check. Only this browser can change decisions or delete it." : "You are reading a shared check. Only the browser that started it can change it."}</p>
+      <p className="mt-3 max-w-[52ch] text-[0.95rem] text-soft">{sample ? "Decisions you make here stay in this browser and are not part of the downloads." : canEdit ? "Anyone with the link can read this check. Only this browser can change decisions or delete it." : "You are reading a shared check. Only the browser that started it can change it."}</p>
       <div className="mt-5 flex flex-wrap gap-2">
         {audit.mode === "replay" ? null : <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>}
         {canEdit && !asking ? <button type="button" className="btn btn-small btn-plain" onClick={() => setAsking(true)}>Delete this check</button> : null}

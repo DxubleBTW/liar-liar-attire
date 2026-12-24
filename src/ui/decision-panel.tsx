@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { cellKey, VERDICT_LABEL, VERDICTS, type Decision, type Override, type Verdict } from "@/core/domain";
-import { isSampleId } from "@/sample/urls";
+import { isBuiltIn } from "@/sample/urls";
 import { ApiErrorSchema } from "@/shared/api";
 import { VerdictTag, when } from "./bits";
 import { useSampleOverrides } from "./overrides";
@@ -15,7 +15,7 @@ const SHOPPER: Record<Verdict, string> = {
 };
 
 export function DecisionPanel({ auditId, productId, personId, decision, saved, setAside, canEdit }: { auditId: string; productId: string; personId: string; decision: Decision; saved: Override | null; setAside: Override | null; canEdit: boolean }) {
-  const sample = isSampleId(auditId);
+  const sample = isBuiltIn(auditId);
   const key = cellKey(productId, personId);
   const local = useSampleOverrides(auditId, sample);
   const editable = sample || canEdit;

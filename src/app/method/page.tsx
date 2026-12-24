@@ -25,20 +25,20 @@ const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: strin
 ];
 const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "place", looks: "Was the top put on at all? An engine can leave the old one on, or hang the new one from the waist", limit: `Old top on ${OLD_TOP_TOLERANCE}% of the chest. The other checks only run after this one` },
-  { check: "color", looks: "The fabric against your product drawing, with this person's light removed", limit: `Color distance ${P.color}` },
+  { check: "color", looks: "The fabric and the neckband against your product drawing, with this person's light removed", limit: `Color distance ${P.color}, or ${P.neckband} for the neckband` },
   { check: "print", looks: "Stripes, checks and repeats, tile by tile, with the garment laid flat again", limit: `${pct(P.tilesAgree)} of tiles must match` },
-  { check: "logo", looks: "The emblem, at the place it should be", limit: `Match of ${P.logoFit} on a scale of -1 to 1` },
+  { check: "logo", looks: "The emblem: is it there, in its place, and not stretched or squeezed?", limit: `Match of ${P.logoFit} on a scale of -1 to 1, or ${pct(P.logoAspect - 1)} out of proportion` },
   { check: "length", looks: "Where the hem falls, using the test shirt as the ruler", limit: `${P.length}% of its length` },
-  { check: "silhouette", looks: "How wide the garment is, against the test shirt on the same person", limit: `${P.width}% of its width` },
+  { check: "silhouette", looks: "How wide the garment is, against the test shirt on the same person", limit: `${P.width}% too narrow, or up to ${P.widthLoose}% too wide, because loose fabric hangs` },
   { check: "outfit", looks: "Trousers, shoes and everything else below the garment, against the original photo", limit: `${OUTFIT_TOLERANCE}% of that area. Never more than a warning, because the garment itself may be right` },
 ];
 const NOT_CHECKED = [
-  "Sleeves, neckline and collar",
+  "Sleeves, and the shape of the neckline or collar",
   "Whether it would really fit. We never measure a body",
   "A garment made a little wider, because broad bodies do that to honest shirts",
   "A length on a photo that ends above the hem",
   "Whether results on your customers' photos match ours. Try your own photo set, with permission",
-  "The edge of pale fabric in front of a wall of the same shade",
+  "The edge of fabric in front of a wall of the same shade, when the shadows are too soft to show it",
   "Trousers, skirts, dresses and jackets. This version reads tops",
 ];
 
@@ -98,7 +98,7 @@ export default function MethodPage() {
       <section className="mt-16 bg-sheet py-16" aria-labelledby="results">
         <div className="wrap">
           <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had a second AI try to fool it</h2>
-          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture in this test is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder. The first six real ones were: our checker missed three things on them, so we added the checks for placement, changed digits and other clothes.</p>
+          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture in this test is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder. The eighteen real ones we bought were: each batch showed us something we had missed, such as a changed digit or a neckband in the wrong color, and we added a check for it. <Link href="/audits/clothsy-real" className="underline">See the last six</Link>.</p>
           <div className="mt-6"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
           {now.length > 0 ? (
             <>

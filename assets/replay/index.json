@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "requestKey": "fcfa6ab430825aea6f99456de11813db7865c7a7eab2bbcca9d1d01ede71fd27",
+      "tryOnId": "97367ded-5862-4bf2-886d-1ae3cf63b8e9",
+      "capturedAt": "2026-12-24T18:19:15.844Z",
+      "latencyMs": 20068,
+      "mime": "image/jpeg",
+      "file": "c3e0459131c691f6e9cc4347a8316e64c54e53ad9313aa3f09c6d83c723c4604.jpg",
+      "garment": {
+        "kind": "test-shirt",
+        "id": "blocks"
+      },
+      "personId": "p1",
+      "repeat": 1
+    },
+    {
+      "requestKey": "b4e2249406203698b21c8dbbdd2a88bba0294b1b3c79e4c8bea9a46088018628",
+      "tryOnId": "4b4b7888-a567-4cc1-8392-86cb901620b8",
+      "capturedAt": "2026-12-24T20:29:04.142Z",
+      "latencyMs": 22931,
+      "mime": "image/jpeg",
+      "file": "992ee2f0cbecb46e82ee034996816ab0fcc22281e568543c768d8025a3ff91e8.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "harbor-stripe-tee"
+      },
+      "personId": "p1",
+      "repeat": 1
+    },
+    {
+      "requestKey": "ca62da9183a800be782ca607b2ab494adc0792dfdef239d97da1298953159673",
+      "tryOnId": "461178cf-28f5-4666-bb28-0fab3ff61773",
+      "capturedAt": "2026-12-24T20:29:07.430Z",
+      "latencyMs": 22644,
+      "mime": "image/jpeg",
+      "file": "6b5752cc12af45cc9fef3b3fc0e42ef43057929b3cf7d8092ec998951f91a4bc.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "halfmoon-logo-tee"
+      },
+      "personId": "p1",
+      "repeat": 1
+    },
+    {
+      "requestKey": "13c1e3509af2c3160071df04e65a2b31a4e1913839b38b19122728ef37bd839d",
+      "tryOnId": "3b69c0dc-e757-4380-b597-d20d0ce1a8c1",
+      "capturedAt": "2026-12-24T20:29:10.181Z",
+      "latencyMs": 22835,
+      "mime": "image/jpeg",
+      "file": "ddb8443ab2983cf48cd212d207781e61971f828565373eb561ab60c582945ed8.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "orchard-check-top"
+      },
+      "personId": "p1",
+      "repeat": 1
+    },
+    {
+      "requestKey": "0405d71373fb3f940e3ee1e1d96a22afd433361acfffb60635c24ca4903bf489",
+      "tryOnId": "01476bce-97c4-43d0-a7fe-e5f84e380ceb",
+      "capturedAt": "2026-12-24T18:19:31.712Z",
+      "latencyMs": 15053,
+      "mime": "image/jpeg",
+      "file": "1271a0eadda08dfc0a4bd03d3fc5940b22934baa54f72787ab1efd003a600664.jpg",
+      "garment": {
+        "kind": "test-shirt",
+        "id": "blocks"
+      },
+      "personId": "p3",
+      "repeat": 1
+    },
+    {
+      "requestKey": "dd03e7cc4d1026cdd3d591e441a4e2bc213c04fc8d6afa56e685137f3c4b194d",
+      "tryOnId": "5bad908b-9912-4c07-b93b-2556c6743e6c",
+      "capturedAt": "2026-12-24T20:29:13.141Z",
+      "latencyMs": 22690,
+      "mime": "image/jpeg",
+      "file": "fc24e5e1275e794168a2d4dee1edaddee47150521394f9c99a9aaccfd6f9f290.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "harbor-stripe-tee"
+      },
+      "personId": "p3",
+      "repeat": 1
+    },
+    {
+      "requestKey": "977dd6ab316e370a27d547759327910f4a4ee29e8ac07f0e220947df0d10bfd1",
+      "tryOnId": "10622a33-e3ae-4dca-94e2-4369f8dea612",
+      "capturedAt": "2026-12-24T20:29:32.528Z",
+      "latencyMs": 16491,
+      "mime": "image/jpeg",
+      "file": "c63cdac2dc5600983c598e8d8c738b8d55e74906228d335ce01f87cad176b5fc.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "halfmoon-logo-tee"
+      },
+      "personId": "p3",
+      "repeat": 1
+    },
+    {
+      "requestKey": "e701b5f50fca169863bb50e55a3f07a51cf06b8b16b94bdeaa551bdd96450c65",
+      "tryOnId": "40aa6173-a850-4c09-a2d6-57512c3a35a8",
+      "capturedAt": "2026-12-24T20:29:42.108Z",
+      "latencyMs": 23065,
+      "mime": "image/jpeg",
+      "file": "f33e51e942e26b41afd6d11d789ba5fc36b649d292a379e2dc1edb02b7c9cbab.jpg",
+      "garment": {
+        "kind": "product",
+        "id": "orchard-check-top"
+      },
+      "personId": "p3",
+      "repeat": 1
+    }
+  ]
+}

@@ -6,10 +6,9 @@ import { isIP } from "node:net";
 import path from "node:path";
 import { DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
-import { AuditSchema, type Audit } from "@/core/domain";
+import type { Audit } from "@/core/domain";
 import { fibsFor, photoOf, seedOf } from "@/sample/scenario";
-import sampleFirst from "@/sample/data/sample-first.json";
-import sampleUpdate from "@/sample/data/sample-update.json";
+import { builtIn } from "@/sample";
 import type { TryOnProvider } from "./contracts";
 import { createEngine, type Engine } from "./engine";
 import { createAuditKeys, type AuditKeys } from "./audit-keys";
@@ -63,13 +62,9 @@ export interface App {
   readonly auditKeys: AuditKeys;
   /** Saved Clothsy results. summary() is null when there are none, and also when the pack cannot be read. */
   readonly replay: { summary(): Promise<ReplaySummary | null> };
-  /** The read-only sample audits, or null for any other id. */
+  /** The read-only audits that ship with the app, or null for any other id. */
   sampleAudit(id: string): Audit | null;
 }
-
-export const SAMPLE_IDS = ["sample-first", "sample-update"] as const;
-const SAMPLE_DATA: Record<(typeof SAMPLE_IDS)[number], unknown> = { "sample-first": sampleFirst, "sample-update": sampleUpdate };
-const isSampleId = (id: string): id is (typeof SAMPLE_IDS)[number] => (SAMPLE_IDS as readonly string[]).includes(id);
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -180,7 +175,6 @@ export function createApp(options: AppOptions): App {
     },
   };
 
-  const samples = new Map<string, Audit>();
   return {
     store,
     engine: createEngine({ store, photos, provider: options.provider ?? choose, now }),
@@ -191,14 +185,6 @@ export function createApp(options: AppOptions): App {
     now,
     auditKeys: createAuditKeys(store.records),
     replay,
-    sampleAudit(id) {
-      if (!isSampleId(id)) return null;
-      let audit = samples.get(id);
-      if (!audit) {
-        audit = AuditSchema.parse(SAMPLE_DATA[id]);
-        samples.set(id, audit);
-      }
-      return audit;
-    },
+    sampleAudit: builtIn,
   };
 }

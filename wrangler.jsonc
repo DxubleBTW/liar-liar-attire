@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "liar-liar-attire",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // The app reads these itself. cloudflare/worker.ts answers "not found" to a visitor who asks for one.
+    "run_worker_first": ["/_app-files/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "SITE", "class_name": "Site" }] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Probe"] },
+    { "tag": "v2", "new_sqlite_classes": ["Site"], "deleted_classes": ["Probe"] }
+  ],
+  // No key and no budget: this site cannot spend a credit.
+  "vars": { "LIVE_TRYON_ENABLED": "no", "TRUST_PROXY": "yes" }
+}

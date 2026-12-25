@@ -12,6 +12,7 @@ import { garmentInput, titleOf } from "./garments";
 import { imagesInLedger } from "./ledger";
 import { measure, type ShirtPicture } from "./measure";
 import type { PhotoSource } from "./photos";
+import { breathe } from "./platform";
 import type { RoundedRequest } from "./providers/request-key";
 import type { Store } from "./store/memory-store";
 
@@ -222,6 +223,7 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
         // Another call claimed it first. Look again at the stored audit, where it is no longer ready.
         if (claimed.startedAt === undefined) continue;
         audit = await begin(audit, next, engine, claimed.startedAt);
+        await breathe();
       }
       return audit;
     },

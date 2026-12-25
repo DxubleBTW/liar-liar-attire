@@ -1,14 +1,14 @@
 /** The garment pictures we send to a try-on engine, and the drawings we compare its results with. */
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import sharp from "sharp";
 import { getProduct, productRaster } from "@/catalog/products";
 import type { GarmentRef } from "@/core/domain";
 import type { Raster } from "@/core/image/raster";
 import type { ProductDrawing } from "@/core/product/read-product";
 import { BODY, createDesign, type DesignId } from "@/core/shirt/design";
 import { shapesToRaster, shirtShapes } from "@/core/shirt/shapes";
+import { readAsset } from "./assets";
 import type { ImageInput } from "./contracts";
+import { loadSharp } from "./images/sharp";
+import { platform } from "./platform";
 import { sha256Hex } from "./store/memory-store";
 
 const MEASURE_SCALE = 0.5;
@@ -58,7 +58,7 @@ export function garmentInput(garment: GarmentRef, personId?: string): Promise<Im
   const key = `${garment.id} ${photo ? "photo" : "flat"}`;
   let input = inputs.get(key);
   if (!input) {
-    input = photo ? readPicture(garment.kind === "product" ? getProduct(garment.id).id : `test-shirt-${garment.id}`) : encodeOnWhite(flat(garment, SEND_SCALE));
+    input = photo ? readPicture(garment.kind === "product" ? getProduct(garment.id).id : `test-shirt-${garment.id}`) : flatPicture(garment);
     inputs.set(key, input);
     input.catch(() => inputs.delete(key));
   }
@@ -66,11 +66,19 @@ export function garmentInput(garment: GarmentRef, personId?: string): Promise<Im
 }
 
 async function readPicture(name: string): Promise<ImageInput> {
-  const bytes = new Uint8Array(await readFile(path.join(process.cwd(), "assets", "garments", `${name}.png`)));
+  const bytes = await readAsset(`garments/${name}.png`);
   return { bytes, mime: "image/png", hash: sha256Hex(bytes) };
 }
 
+/** The file name of a flat shirt for a host that cannot write PNGs. The build saves them there, byte for byte the same. */
+export const flatPictureName = (garment: GarmentRef): string => `flat-${garment.kind === "control" ? "plain" : garment.id}`;
+
+function flatPicture(garment: GarmentRef): Promise<ImageInput> {
+  return platform() ? readPicture(flatPictureName(garment)) : encodeOnWhite(flat(garment, SEND_SCALE));
+}
+
 async function encodeOnWhite({ width, height, data }: Raster): Promise<ImageInput> {
+  const sharp = await loadSharp();
   const bytes = new Uint8Array(await sharp(data, { raw: { width, height, channels: 4 } }).flatten({ background: "#ffffff" }).png().toBuffer());
   return { bytes, mime: "image/png", hash: sha256Hex(bytes) };
 }

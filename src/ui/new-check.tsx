@@ -11,7 +11,7 @@ export interface Choice { id: string; name: string; drawing: ReactNode }
 export interface SavedResults { productIds: readonly string[]; personIds: readonly string[]; repeats: number; made: string }
 type EngineChoice = "replay" | "first" | "update";
 
-export function NewCheck({ products, people, baseline, saved }: { products: readonly Choice[]; people: readonly string[]; baseline: { id: string; name: string; productIds: readonly string[]; personIds: readonly string[] } | null; saved: SavedResults | null }) {
+export function NewCheck({ products, people, baseline, saved, keepsForHours }: { keepsForHours: number | null; products: readonly Choice[]; people: readonly string[]; baseline: { id: string; name: string; productIds: readonly string[]; personIds: readonly string[] } | null; saved: SavedResults | null }) {
   const router = useRouter();
   const firstProducts = baseline?.productIds ?? products.slice(0, 3).map((p) => p.id);
   const firstPeople = baseline?.personIds ?? people.slice(0, 3);
@@ -118,6 +118,7 @@ export function NewCheck({ products, people, baseline, saved }: { products: read
           <p aria-live="polite">{pictures} simulated pictures. Each person also gets the test shirt and a plain white shirt. This takes about {Math.max(1, Math.round((pictures * 1.7) / 60))} {Math.round((pictures * 1.7) / 60) > 1 ? "minutes" : "minute"} and costs nothing.</p>
         )}
         {baseline ? <p className="mt-1 text-soft">We will compare it with {baseline.name}.</p> : null}
+        {keepsForHours !== null ? <p className="mt-1 text-soft">On this public site your check disappears after {keepsForHours / 24} days. Download the results if you want to keep them.</p> : null}
         {error ? <p role="alert" className="mt-3 font-semibold text-scorch-ink">{error}</p> : null}
         <button className="btn mt-5" disabled={busy}>{busy ? "Starting" : "Start the check"}</button>
       </div>

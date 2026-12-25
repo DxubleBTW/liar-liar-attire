@@ -9,6 +9,8 @@ import type { BlobStore, RecordStore } from "@/server/contracts";
 export interface Store {
   blobs: BlobStore;
   records: RecordStore;
+  /** Set when everything here disappears by itself after this many hours. */
+  keepsForHours?: number;
 }
 
 export type ImageMime = "image/jpeg" | "image/png";

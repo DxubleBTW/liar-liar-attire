@@ -1,13 +1,14 @@
 /** The photo each person starts from. */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import sharp from "sharp";
 import type { ContentHash } from "@/core/domain";
 import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, OWN_PHOTO } from "@/core/people";
 import { photoOf, seedOf } from "@/sample/scenario";
 import { getMannequin } from "@/sim/people";
 import { renderPerson } from "@/sim/render";
+import { readAsset } from "./assets";
 import type { BlobStore, ImageInput } from "./contracts";
+import { encodeJpeg } from "./images/encode";
 import { sha256Hex } from "./store/memory-store";
 
 export interface PhotoSource {
@@ -36,8 +37,7 @@ async function ownPhoto(file: string): Promise<ImageInput | null> {
 }
 
 async function drawnPhoto(id: string): Promise<ImageInput> {
-  const { width, height, data } = renderPerson(getMannequin(id), photoOf(id), seedOf(id));
-  return jpeg(new Uint8Array(await sharp(data, { raw: { width, height, channels: 4 } }).removeAlpha().jpeg({ quality: 92 }).toBuffer()));
+  return jpeg(await encodeJpeg(renderPerson(getMannequin(id), photoOf(id), seedOf(id)), 92));
 }
 
 /** Photos of real people who agreed to a check. They live beside the saved results, never in the repo. */
@@ -59,11 +59,12 @@ export async function keepOwnPhoto(folder: string, personId: string, bytes: Uint
 
 /** Mannequins are drawn, fictional people and own photos are files, and uploads are looked up by hash. */
 export function createPhotoSource(options: { uploads: { blobs: BlobStore; hashOf(personId: string): Promise<ContentHash | null> } | null; assets?: string; own?: string }): PhotoSource {
-  const folder = options.assets ?? path.join(process.cwd(), "assets", "people");
+  const { assets } = options;
+  const shipped = async (file: string): Promise<Uint8Array> => (assets === undefined ? readAsset(`people/${file}`) : new Uint8Array(await readFile(path.join(assets, file))));
   return {
     async photo(personId) {
       if (DRAWN_PEOPLE.some((p) => p.id === personId)) return once(personId, () => drawnPhoto(personId));
-      if (FICTIONAL_PEOPLE.some((p) => p.id === personId)) return once(personId, async () => jpeg(new Uint8Array(await readFile(path.join(folder, `${personId}.jpg`)))));
+      if (FICTIONAL_PEOPLE.some((p) => p.id === personId)) return once(personId, async () => jpeg(await shipped(`${personId}.jpg`)));
       if (OWN_PHOTO.test(personId)) return options.own === undefined ? null : ownPhoto(path.join(options.own, `${personId}.jpg`));
       const hash = await options.uploads?.hashOf(personId);
       const blob = hash ? await options.uploads!.blobs.get(hash) : null;

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ContentHash } from "@/core/domain";
 import { createFileStore } from "@/server/store/file-store";
 import { createMemoryStore, type Store } from "@/server/store/memory-store";
+import { createSqlStore } from "@/server/store/sql-store";
+import { sqlDatabase } from "../support/sql-database";
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -22,6 +24,7 @@ afterEach(async () => {
 const kinds: Array<[string, () => Store]> = [
   ["memory store", () => createMemoryStore()],
   ["file store", () => createFileStore(root)],
+  ["SQL store", () => createSqlStore(sqlDatabase())],
 ];
 
 describe.each(kinds)("%s", (_name, make) => {
@@ -271,5 +274,65 @@ describe("file store on disk", () => {
       ),
     );
     expect(await a.records.read("c", "counter")).toBe(30);
+  });
+});
+
+describe("the SQL store of the public site", () => {
+  const HOUR = 3_600_000;
+
+  it("still has everything when the app starts again on the same database", async () => {
+    const db = sqlDatabase();
+    const before = createSqlStore(db);
+    await before.records.write("audits", "one", { n: 1 });
+    const hash = await before.blobs.put(png, "image/png");
+    const after = createSqlStore(db);
+    expect(await after.records.read("audits", "one")).toEqual({ n: 1 });
+    expect(Array.from((await after.blobs.get(hash))?.bytes ?? [])).toEqual(Array.from(png));
+  });
+
+  it("forgets a check a week after it was made, however often it changed, and removes it from the database", async () => {
+    const db = sqlDatabase();
+    let time = 0;
+    const store = createSqlStore(db, { now: () => time });
+    expect(store.keepsForHours).toBe(168);
+    await store.records.write("audits", "one", { n: 1 });
+    time = 100 * HOUR;
+    await store.records.update("audits", "one", () => ({ n: 2 }));
+    time = 168 * HOUR;
+    expect(await store.records.read("audits", "one")).toEqual({ n: 2 });
+    time += 1;
+    expect(await store.records.read("audits", "one")).toBeNull();
+    expect(await store.records.list("audits")).toEqual([]);
+    await store.records.write("audits", "two", { n: 3 });
+    expect(db.exec("SELECT id FROM records").toArray()).toEqual([{ id: "two" }]);
+  });
+
+  it("keeps a picture as long as the newest check that needed it", async () => {
+    let time = 0;
+    const store = createSqlStore(sqlDatabase(), { now: () => time });
+    const hash = await store.blobs.put(png, "image/png");
+    time = 160 * HOUR;
+    await store.blobs.put(png, "image/png");
+    time = 300 * HOUR;
+    expect(await store.blobs.get(hash)).not.toBeNull();
+    time = 329 * HOUR;
+    expect(await store.blobs.get(hash)).toBeNull();
+  });
+
+  it("drops the oldest checks with their pictures when room runs out, and never half of one", async () => {
+    let time = 0;
+    const store = createSqlStore(sqlDatabase(), { now: () => time, maxPictureBytes: 30 });
+    const picture = (n: number): Uint8Array => new Uint8Array([...png, n]);
+    const hashes: string[] = [];
+    for (const n of [1, 2, 3]) {
+      time = n * 2 * HOUR;
+      await store.records.write("audits", `check${n}`, { n });
+      time += 1000;
+      hashes.push(await store.blobs.put(picture(n), "image/png"));
+    }
+    expect(await store.records.list("audits")).toEqual(["check2", "check3"]);
+    expect(await store.blobs.get(hashes[0]!)).toBeNull();
+    expect(await store.blobs.get(hashes[1]!)).not.toBeNull();
+    expect(await store.blobs.get(hashes[2]!)).not.toBeNull();
   });
 });

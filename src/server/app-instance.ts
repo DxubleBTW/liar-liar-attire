@@ -3,6 +3,7 @@ import { dataDir, getStore } from "@/server/store";
 import { createApp, type App } from "./app";
 import { logError } from "./http";
 import { ownPhotoFolder } from "./photos";
+import { platform } from "./platform";
 
 declare global {
   var liarLiarApp: App | undefined;
@@ -13,8 +14,10 @@ const SWEEP_EVERY_MS = 10 * 60_000;
 
 export function getApp(): App {
   if (!globalThis.liarLiarApp) {
-    const app = createApp({ store: getStore(), env: process.env, ownPhotos: ownPhotoFolder(dataDir()) });
+    const app = createApp({ store: getStore(), env: process.env, ...(platform() ? {} : { ownPhotos: ownPhotoFolder(dataDir()) }) });
     globalThis.liarLiarApp = app;
+    // Such a host forgets by itself, takes no shopper photos, and a timer would keep it awake for nothing.
+    if (platform()) return app;
     const sweep = (): void => void app.tries.sweep().catch((error: unknown) => logError("live-sweep", error));
     sweep();
     setInterval(sweep, SWEEP_EVERY_MS).unref();

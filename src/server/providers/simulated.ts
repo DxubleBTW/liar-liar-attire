@@ -2,11 +2,11 @@
  * Try-ons drawn by our own known-lie simulator. The person photo bytes are ignored: the mannequin whose
  * id is request.personId wears the garment, with the lies the plan asks for. Free and repeatable.
  */
-import sharp from "sharp";
 import { PRODUCTS, productRaster } from "@/catalog/products";
-import type { Raster } from "@/core/image/raster";
 import { createDesign, type DesignId } from "@/core/shirt/design";
 import type { TryOnProgress, TryOnProvider, TryOnRequest } from "@/server/contracts";
+import { encodeJpeg } from "@/server/images/encode";
+import { breathe } from "@/server/platform";
 import { SIMULATOR_VERSION, type Harmless, type Lie } from "@/sim/changes";
 import { MANNEQUINS, type Mannequin } from "@/sim/people";
 import { renderGarmentTryOn, renderShirtTryOn, type SimulatedTryOn } from "@/sim/render";
@@ -45,14 +45,6 @@ function draw(m: Mannequin, request: TryOnRequest, plan: SimulationPlan): Simula
   return renderGarmentTryOn(m, { raster: productRaster(id, PRODUCT_SCALE), scale: PRODUCT_SCALE, ...logo }, style);
 }
 
-function encodeJpeg(image: Raster, quality: number): Promise<Buffer> {
-  const pixels = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
-  return sharp(pixels, { raw: { width: image.width, height: image.height, channels: 4 } })
-    .removeAlpha()
-    .jpeg({ quality })
-    .toBuffer();
-}
-
 export function createSimulatedProvider(options: SimulatedProviderOptions): TryOnProvider {
   async function start(request: TryOnRequest): Promise<TryOnProgress> {
     const mannequin = MANNEQUINS.find((m) => m.id === request.personId);
@@ -60,10 +52,11 @@ export function createSimulatedProvider(options: SimulatedProviderOptions): TryO
     const plan = options.plan(request);
     const began = performance.now();
     const drawn = draw(mannequin, request, plan);
+    await breathe();
     // Only the drawing is timed; JPEG encoding is ours, not part of the simulated try-on.
     const latencyMs = performance.now() - began;
     if (!drawn) return failed(NO_GARMENT, false);
-    const bytes = new Uint8Array(await encodeJpeg(drawn.image, plan.harmless.jpegQuality));
+    const bytes = await encodeJpeg(drawn.image, plan.harmless.jpegQuality);
     const source = { mode: "simulated", simulatorVersion: SIMULATOR_VERSION, seed: plan.seed } as const;
     return finished({ status: "success", bytes, mime: "image/jpeg", source, latencyMs });
   }

@@ -48,4 +48,4 @@ Two kinds of numbers decide what happens. Detector thresholds decide whether a p
 
 - Product tolerances: once real Clothsy results exist in the replay pack and can be measured.
 - Per-client limits: when the app runs as more than one process or instance.
-- The upload limits: when the host's request body limit is lower than 12 MB. See `../deploy-vercel.md`.
+- The upload limits: when the host's request body limit is lower than 12 MB.

@@ -225,7 +225,7 @@ npm run test:e2e
 - [API reference](docs/api.md)
 - [How credits are protected](docs/credits.md)
 - [Decisions](docs/decisions)
-- [What must change before a Vercel deployment](docs/deploy-vercel.md)
+- [Put the public site on Cloudflare](docs/deploy-cloudflare.md)
 
 ## License
 

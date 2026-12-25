@@ -35,7 +35,7 @@ Why files on local disk and not a database or object store: Reason not recorded.
 - A lock older than 30 seconds is treated as crashed. A writer gives up after waiting 10 seconds.
 - Each ledger change rewrites the whole ledger record.
 - `list()` reads a folder. Deleting an audit reads every other audit.
-- On hosts whose disk does not persist, nothing survives. See `../deploy-vercel.md`.
+- On hosts whose disk does not persist, nothing survives. The public site uses its own store for that reason. See `../deploy-cloudflare.md`.
 
 ## When to change it
 

@@ -1,5 +1,4 @@
 /** Turns result bytes into a reading. One place decides which checker reads which garment. */
-import sharp from "sharp";
 import type { GarmentRef, Reading } from "@/core/domain";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import type { Raster } from "@/core/image/raster";
@@ -9,6 +8,8 @@ import { createDesign, type DesignId } from "@/core/shirt/design";
 import type { ContentHash } from "@/core/domain";
 import { drawingOf } from "./garments";
 import { decodeRaster } from "./images/prepare";
+import { loadSharp } from "./images/sharp";
+import { platform } from "./platform";
 
 /** Results are measured at this size at most. Bigger pictures cost time and add nothing. */
 const MEASURE_SIDE = 1536;
@@ -43,9 +44,13 @@ export async function measure(garment: GarmentRef, result: Uint8Array, photo: Ui
 
 const fits = (a: Raster, b: Raster): boolean => a.width === b.width && a.height === b.height;
 
-/** Resizes to match when both have the same shape. Different shapes are left alone: stretching would invent fibs. */
+/**
+ * Resizes to match when both have the same shape. Different shapes are left alone: stretching would invent fibs.
+ * A host without sharp has only our own pictures, which are all the same size already.
+ */
 async function sameSize(bytes: Uint8Array, image: Raster, like: Raster): Promise<Raster> {
-  if (fits(image, like) || Math.abs(image.width / image.height / (like.width / like.height) - 1) > 0.01) return image;
+  if (fits(image, like) || Math.abs(image.width / image.height / (like.width / like.height) - 1) > 0.01 || platform()) return image;
+  const sharp = await loadSharp();
   const { data, info } = await sharp(bytes).rotate().resize(like.width, like.height, { fit: "fill" }).flatten({ background: "#ffffff" }).ensureAlpha(1).raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }

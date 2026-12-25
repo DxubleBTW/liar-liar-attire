@@ -48,12 +48,15 @@ function isMissing(error: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
+type ReadFile = (file: string) => Promise<Uint8Array>;
+const fromFolder = (folder: string): ReadFile => async (file) => new Uint8Array(await readFile(path.join(folder, file)));
+
 /** A missing folder or index is an empty pack. A broken index stops everything, so it gets fixed rather than ignored. */
-export async function readReplayIndex(folder: string): Promise<ReplayIndex> {
+export async function readReplayIndex(folder: string, read: ReadFile = fromFolder(folder)): Promise<ReplayIndex> {
   const file = path.join(folder, REPLAY_INDEX_FILE);
   let text: string;
   try {
-    text = await readFile(file, "utf8");
+    text = new TextDecoder().decode(await read(REPLAY_INDEX_FILE));
   } catch (error) {
     if (isMissing(error)) return { version: 1, entries: [] };
     throw error;
@@ -93,14 +96,15 @@ export interface ReplayPack {
   readonly blobs: BlobStore;
 }
 
-export function createReplayPack(folder: string, options: { warn?: (message: string) => void } = {}): ReplayPack {
+export function createReplayPack(folder: string, options: { warn?: (message: string) => void; read?: ReadFile } = {}): ReplayPack {
+  const read = options.read ?? fromFolder(folder);
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const warned = new Set<string>();
   let index: Promise<ReplayIndex> | undefined;
 
   const load = (): Promise<ReplayIndex> => {
     if (!index) {
-      const loading = readReplayIndex(folder);
+      const loading = readReplayIndex(folder, read);
       // A failed read is tried again next time, so fixing the file by hand is enough.
       loading.catch(() => {
         if (index === loading) index = undefined;
@@ -120,7 +124,7 @@ export function createReplayPack(folder: string, options: { warn?: (message: str
   async function readIntact(entry: ReplayPackEntry): Promise<{ bytes: Uint8Array; mime: ImageMime } | null> {
     let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await readFile(path.join(folder, entry.file)));
+      bytes = await read(entry.file);
     } catch (error) {
       if (!isMissing(error)) throw error;
       warnOnce(entry.file, `Replay pack: ${entry.file} is missing, so this saved try-on is skipped.`);

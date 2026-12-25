@@ -11,6 +11,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a store that forgets by itself", () => {
+  // Two copies of the app could pay twice for one try-on there.
+  it("keeps live try-ons off whatever the settings say", async () => {
+    const store = createMemoryStore();
+    expect(createApp({ store, env: ON }).tries.available).toBe(true);
+    expect(createApp({ store: { ...store, keepsForHours: 24 }, env: ON }).tries.available).toBe(false);
+  });
+});
+
 describe("CLOTHSY_RESULT_HOSTS", () => {
   it("is optional: without it results come from the API's own host only", () => {
     const warn = vi.fn();

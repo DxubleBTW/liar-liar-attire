@@ -21,5 +21,5 @@
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
-  "exclude": ["node_modules", ".worktrees", ".notes"]
+  "exclude": ["node_modules", ".worktrees", ".notes", ".open-next", ".wrangler"]
 }

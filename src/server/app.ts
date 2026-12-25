@@ -3,13 +3,13 @@
  * make as many as they like. The app's own instance lives in app-instance.ts.
  */
 import { isIP } from "node:net";
-import path from "node:path";
 import { DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
 import type { Audit } from "@/core/domain";
 import { fibsFor, photoOf, seedOf } from "@/sample/scenario";
 import { builtIn } from "@/sample";
 import type { TryOnProvider } from "./contracts";
+import { readAsset } from "./assets";
 import { createEngine, type Engine } from "./engine";
 import { createAuditKeys, type AuditKeys } from "./audit-keys";
 import { createLedger } from "./ledger";
@@ -116,7 +116,7 @@ export function createApp(options: AppOptions): App {
   const ledger = createLedger(store.records, { budget: budget ?? 0, now });
   const privateBlobs = createPrivateBlobs(store, ledger);
 
-  const replayPack = createReplayPack(options.replayFolder ?? path.join(process.cwd(), "assets", "replay"));
+  const replayPack = options.replayFolder === undefined ? createReplayPack("assets/replay", { read: (file) => readAsset(`replay/${file}`) }) : createReplayPack(options.replayFolder);
   const replayWarnings = new Set<string>();
   const replay = {
     async summary(): Promise<ReplaySummary | null> {
@@ -145,8 +145,9 @@ export function createApp(options: AppOptions): App {
     return null;
   };
 
-  // Fails closed: live stays off unless it is switched on, has a key and has a budget.
-  const liveOn = env.LIVE_TRYON_ENABLED === "yes" && apiKey !== "" && budget !== null;
+  // Fails closed: live stays off unless it is switched on, has a key and has a budget. A store that forgets by itself
+  // cannot keep a credit ledger, so there it stays off always.
+  const liveOn = env.LIVE_TRYON_ENABLED === "yes" && apiKey !== "" && budget !== null && store.keepsForHours === undefined;
   const liveProvider = !liveOn
     ? null
     : options.liveProvider !== undefined

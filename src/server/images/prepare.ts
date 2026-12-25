@@ -4,10 +4,12 @@
  * Try-on results are checked but never changed, because they are stored as evidence.
  * The type is always decided from the first bytes of the file, never from a name or a header.
  */
-import sharp, { type ResizeOptions, type SharpOptions } from "sharp";
+import type { ResizeOptions, SharpOptions } from "sharp";
 import type { ContentHash } from "@/core/domain";
 import type { Raster } from "@/core/image/raster";
+import { platform } from "@/server/platform";
 import { sha256Hex } from "@/server/store/memory-store";
+import { loadSharp } from "./sharp";
 
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 export const MAX_INPUT_PIXELS = 40_000_000;
@@ -82,6 +84,7 @@ const guard = <T>(work: Promise<T>): Promise<T> =>
 
 /** Reads only the header: format, pixel count and the size as displayed after EXIF rotation. */
 async function readHeader(bytes: Uint8Array, mime: ImageMime): Promise<{ width: number; height: number }> {
+  const sharp = await loadSharp();
   const meta = await guard(sharp(bytes, INPUT).metadata());
   if (meta.format !== SHARP_FORMAT[mime]) throw new ImageProblem("unsupported");
   if (!(meta.width > 0 && meta.height > 0)) throw new ImageProblem("corrupt");
@@ -96,6 +99,7 @@ const fitInside = (side: number): ResizeOptions => ({ width: side, height: side,
  * 1600 px on the long side, transparency on white, re-encoded as JPEG with no metadata at all.
  */
 export async function prepareUpload(bytes: Uint8Array): Promise<PreparedUpload> {
+  const sharp = await loadSharp();
   const mime = checkType(bytes, MAX_UPLOAD_BYTES);
   const header = await readHeader(bytes, mime);
   if (Math.min(header.width, header.height) < MIN_UPLOAD_SIDE) throw new ImageProblem("too-small");
@@ -132,6 +136,7 @@ export async function inspectResult(bytes: Uint8Array): Promise<{ mime: ImageMim
   const mime = checkType(bytes);
   const { width, height } = await readHeader(bytes, mime);
   // stats() reads every pixel, so a truncated or damaged file fails here.
+  const sharp = await loadSharp();
   await guard(sharp(bytes, INPUT).stats());
   return { mime, width, height };
 }
@@ -142,7 +147,15 @@ export async function decodeRaster(bytes: Uint8Array, maxSide?: number): Promise
     throw new RangeError("maxSide must be a positive integer.");
   }
   const mime = checkType(bytes);
+  const host = platform();
+  if (host) {
+    // Only our own pictures get here on such a host, and those are JPEGs of at most the size we measure at.
+    const image = await guard(mime === "image/jpeg" ? host.jpeg.decode(bytes) : Promise.reject(new ImageProblem("unsupported")));
+    if (maxSide !== undefined && Math.max(image.width, image.height) > maxSide) throw new ImageProblem("too-many-pixels");
+    return image;
+  }
   await readHeader(bytes, mime);
+  const sharp = await loadSharp();
   let pipeline = sharp(bytes, INPUT);
   if (maxSide !== undefined) pipeline = pipeline.resize(fitInside(maxSide));
   const { data, info } = await guard(

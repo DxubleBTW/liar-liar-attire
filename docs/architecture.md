@@ -7,12 +7,13 @@ Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit pu
 | Folder | What it does |
 |---|---|
 | `src/app` | Next.js pages, plus the HTTP routes in `src/app/api`. Each route file sets `runtime = "nodejs"` and calls a handler in `src/server/routes`. |
-| `src/server` | Everything that touches the disk or the network. `app.ts` builds the store, engine, live try-ons and limits. `app-instance.ts` keeps one app per process. `engine.ts` runs audits. `ledger.ts` guards paid credits. `live-tries.ts` runs one shopper try-on. `providers/` holds the three try-on sources. `store/` holds the file store and the memory store. `images/prepare.ts` is the only way outside image bytes get in. `net/safe-fetch.ts` downloads result pictures. `clothsy/contract.ts` describes the Clothsy API. |
+| `src/server` | Everything that touches the disk or the network. `app.ts` builds the store, engine, live try-ons and limits. `app-instance.ts` keeps one app per process. `engine.ts` runs audits. `ledger.ts` guards paid credits. `live-tries.ts` runs one shopper try-on. `providers/` holds the three try-on sources. `store/` holds the file store, the memory store and the SQL store. `platform.ts` lets a host bring its own store, JPEG code and files. `images/prepare.ts` is the only way outside image bytes get in. `net/safe-fetch.ts` downloads result pictures. `clothsy/contract.ts` describes the Clothsy API. |
 | `src/core` | Pure logic with no disk or network. `domain.ts` holds every schema. `detector/` reads the test shirt. `product/` reads a product, using the test shirt on the same person as a ruler. `shirt/` defines the test-shirt designs. `verdict.ts` turns findings into a verdict. `audit.ts` builds the product-by-person matrix, compares two audits and builds export rows. |
 | `src/sim` | The known-lie simulator. It draws mannequins wearing a garment, with or without lies we inject. |
 | `src/catalog` | Halfmoon Supply, a made-up shop with six garments drawn from code. |
 | `src/sample` | The three audits that ship with the app, and the scenario behind the simulated ones. `sample-first` and `sample-update` are simulated. `clothsy-real` holds the real results from `assets/replay`, read by today's checker. `npm run build:sample` makes all three, and their pictures are in `public/sample`. |
 | `src/shared/api.ts` | Request and reply schemas that pages and server both import. |
+| `cloudflare` | The public site: a small Worker in front of one Durable Object that runs the app. See `deploy-cloudflare.md`. |
 | `src/ui` | React components, including `TryOnGate` (`try-on-gate.tsx`) for shops. |
 | `src/cli`, `scripts` | Command-line tools. Each `scripts/*.ts` file is an entry point that calls `src/cli`. The paid tools are `first-live-test` and `live-check`. `save-replay` copies a live audit into the replay pack. `check:audit` is a check for a shop's CI. |
 | `eval` | Offline scoring of the detector on simulated pictures from separately written generators. Summaries are in `eval/results`. These numbers describe our checker on simulated pictures. The first real Clothsy pictures are described in the README. |
@@ -76,6 +77,7 @@ How they are kept apart:
   - `live/first-test/`: the photos, results and `report.html` that `first-live-test` writes.
 - **`assets/replay/`**: `index.json` and `<sha256>.jpg|png`, written by `save-replay`.
 - **`src/sample/data/*.json` and `public/sample/*.jpg`**: the sample audits, built by `scripts/build-sample.ts`.
+- **The Durable Object's SQLite database**, on the public site only (`createSqlStore()` in `server/store/sql-store.ts`). It deletes records and pictures after 7 days.
 - **Process memory only**: the per-client rate limiters, and caches of photos, garment pictures and test-shirt calibrations.
 
 The file store writes to a temp file and renames it into place. `update()` uses an in-process queue and a lock file, so two processes on one folder do not interleave.

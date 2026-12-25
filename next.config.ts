@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const production = process.env.NODE_ENV === "production";
+/** Set by scripts/build-cloudflare.ts. sharp is a native library, which Cloudflare cannot run. */
+const cloudflare = process.env.CLOUDFLARE_BUILD === "yes";
 const csp = [
   "default-src 'self'",
   // Next.js needs inline bootstrap scripts on static pages. Development also needs eval for fast refresh.
@@ -23,9 +25,10 @@ const config: NextConfig = {
     "/api/**": ["./assets/people/*.jpg", "./assets/garments/*.png", "./assets/replay/**"],
     "/audits/**": ["./assets/replay/**"],
   },
-  serverExternalPackages: ["sharp"],
+  ...(cloudflare ? { turbopack: { resolveAlias: { sharp: "./cloudflare/no-sharp.ts" } } } : { serverExternalPackages: ["sharp"] }),
   // Only public pictures may be resized and cached. A visitor's own photo or result (/api/live) never is.
-  images: { localPatterns: ["/sample/**", "/api/images/**", "/api/people/**", "/api/shirt/**"].map((pathname) => ({ pathname, search: "" })) },
+  // Cloudflare's free plan has no resizer and its stand-in cannot find pictures under /api, so that build links to the originals.
+  images: { unoptimized: cloudflare, localPatterns: ["/sample/**", "/api/images/**", "/api/people/**", "/api/shirt/**"].map((pathname) => ({ pathname, search: "" })) },
   async headers() {
     return [
       {

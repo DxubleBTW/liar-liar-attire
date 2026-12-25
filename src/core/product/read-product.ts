@@ -39,8 +39,6 @@ export const PRODUCT_LIMITS = {
   photoSpread: 0.03,
   /** Loose fabric: on our first real try-ons all six tops hung 3 to 7 percent wider than the test shirt at the waist. */
   widthLoose: 10,
-  /** A wide grid alone can be a loose fit. Check the original hem before trusting its height. */
-  stretch: 5,
   /** Compare blurred regions. Small changes in light and facial detail are normal. */
   registration: { channelDifference: 28, changedShare: 0.065 },
   widthMajor: 18,
@@ -142,7 +140,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   if (!registered(before, image, collarY, L.registration) || !registered(before, cal.image, collarY, L.registration)) {
     return wanted.map(c => unchecked(c, "The pictures do not line up with the original photo, so we cannot compare the garment."));
   }
-  if (cal.bent.shape || compressed(before, cal)) return wanted.map(c => unchecked(c, "The test shirt changed shape, so we cannot use it as a ruler."));
+  if (cal.bent.shape) return wanted.map(c => unchecked(c, "The test shirt changed shape, so we cannot use it as a ruler."));
   const place = finding("place", judgeWorn(image, before, cal, drawing));
   if (place.outcome === "changed") {
     const nothing = wanted.filter((c) => c !== "place" && c !== "outfit").map((c) => unchecked(c, "The top was not put on, so there is nothing to compare."));
@@ -157,7 +155,8 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const recipe = dyesOf([...labsOf(drawn)]);
   const upper = [...labsOf({ ...worn, lab: worn.lab.slice(0, Math.floor(worn.rows * 0.7) * worn.cols * 3) })];
   const palette = dyesOf(upper);
-  const shift = bestMatch(drawn, worn, { c: 4, r: 4, w: drawn.cols - 8, h: drawn.rows - 8 }, 6);
+  const align = (sheet: Sheet): Match | null => bestMatch(sheet, worn, { c: 4, r: 4, w: sheet.cols - 8, h: sheet.rows - 8 }, 6);
+  const shift = align(drawn);
   const around = judgeOutfit(image, before, cal, drawing.hemY);
   const { length, stretch } = judgeLength(image, before, cal, palette, drawing, around.outcome === "changed");
   // A garment drawn too long covers more of the trousers. That is the length fib, not a second one.
@@ -165,7 +164,8 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const outfit = finding("outfit", extra ? judgeOutfit(image, before, cal, drawing.hemY + extra) : around);
   // A longer or shorter shirt may carry its print along. That is one fib, not two.
   const sheets = stretch === 1 ? [drawn] : [drawn, drawnSheet(drawing.flat, drawing.scale, box, stretch)];
-  const color = judgeColor(cal, drawn, worn, recipe, shift);
+  const carried = sheets.length > 1 ? align(sheets[1]!) : null;
+  const color = carried && carried.fit > (shift?.fit ?? -1) ? judgeColor(cal, sheets[1]!, worn, recipe, carried) : judgeColor(cal, drawn, worn, recipe, shift);
   const findings = [
     place,
     withNeckband(color, image, before, cal, drawing),
@@ -176,22 +176,6 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   ];
   if (drawing.logo) findings.push(judgeLogo(image, cal, drawing, drawing.logo, color.outcome === "changed", stretch));
   return findings;
-}
-
-/** A wide grid may actually be short. Look for trousers already visible above its predicted hem. */
-function compressed(before: Raster, cal: Calibration): boolean {
-  if ((cal.widthChange ?? 0) <= L.stretch) return false;
-  const below = trousersOf(before, cal);
-  if (!below) return false;
-  const chest = cal.at(BODY.center, 600);
-  const top = pixelAt(before, chest.x, chest.y);
-  if (!top || dyeDistance(linearToOklab(...divide(top, cal.light(BODY.center, 600))), below) < 8) return false;
-  return [-100, 0, 100].every(dx => {
-    const x = BODY.center + dx, y = BODY.hemY - 85;
-    const p = cal.at(x, y);
-    const rgb = pixelAt(before, p.x, p.y);
-    return rgb && dyeDistance(linearToOklab(...divide(rgb, cal.light(x, y))), below) < 5;
-  });
 }
 
 // ------------------------------------------------------------------ color

@@ -20,23 +20,25 @@ const index = ReplayIndexSchema.parse(JSON.parse(readFileSync(path.join(PACK, "i
 const picture = (file: string): Promise<Raster> => decodeRaster(new Uint8Array(readFileSync(file)), 1536);
 
 describe("two rulers for the same person", () => {
-  let photo: Raster;
+  const photos: Record<string, Raster> = {};
   let rulers: { first: Calibration; second: Calibration };
+  let shortest: Calibration;
 
+  const ruler = async (person: string, file: string, version: "1" | "2"): Promise<Calibration> => {
+    const [image, design] = [await picture(file), createDesign("blocks", undefined, version)];
+    return calibrate(image, design, readTestShirt(image, design, photos[person]))!;
+  };
   beforeAll(async () => {
-    photo = await picture(path.join("assets", "people", "p3.jpg"));
+    for (const id of ["p1", "p3"]) photos[id] = await picture(path.join("assets", "people", `${id}.jpg`));
     const first = index.entries.find((e) => e.personId === "p3" && e.garment.kind === "test-shirt")!;
-    const read = async (file: string, version: "1" | "2"): Promise<Calibration> => {
-      const [image, design] = [await picture(file), createDesign("blocks", undefined, version)];
-      return calibrate(image, design, readTestShirt(image, design, photo))!;
-    };
-    rulers = { first: await read(path.join(PACK, first.file), "1"), second: await read(path.join("tests", "fixtures", "clothsy-shirt-2-p3.jpg"), "2") };
+    rulers = { first: await ruler("p3", path.join(PACK, first.file), "1"), second: await ruler("p3", path.join("tests", "fixtures", "clothsy-shirt-2-p3.jpg"), "2") };
+    shortest = await ruler("p1", path.join("tests", "fixtures", "clothsy-shirt-2-p1.jpg"), "2");
   }, 60_000);
 
   type Product = "harbor-stripe-tee" | "halfmoon-logo-tee" | "orchard-check-top";
-  const findingsOf = async (id: Product, ruler: Calibration): Promise<Finding[]> => {
-    const entry = index.entries.find((e) => e.personId === "p3" && e.garment.id === id)!;
-    return readProduct({ image: await picture(path.join(PACK, entry.file)), before: photo, calibration: ruler }, drawingOf(entry.garment)).findings;
+  const findingsOf = async (id: Product, calibration: Calibration, person = "p3"): Promise<Finding[]> => {
+    const entry = index.entries.find((e) => e.personId === person && e.garment.id === id)!;
+    return readProduct({ image: await picture(path.join(PACK, entry.file)), before: photos[person]!, calibration }, drawingOf(entry.garment)).findings;
   };
   const lengthOf = async (id: Product, ruler: Calibration): Promise<Finding> => (await findingsOf(id, ruler)).find((f) => f.check === "length")!;
 
@@ -62,6 +64,15 @@ describe("two rulers for the same person", () => {
   it("does not say the emblem moved when the whole print came along with a longer shirt", async () => {
     const emblem = (await findingsOf("halfmoon-logo-tee", rulers.second)).find((f) => f.check === "logo")!;
     expect(emblem.headline).not.toBe("The emblem moved.");
+  }, 60_000);
+
+  it("still checks what it can when the ruler is far too short", async () => {
+    const said = async (id: Product, outcome: Finding["outcome"]): Promise<string[]> =>
+      (await findingsOf(id, shortest, "p1")).filter((f) => f.outcome === outcome).map((f) => f.check);
+    expect(await said("harbor-stripe-tee", "changed")).toEqual([]);
+    expect(await said("harbor-stripe-tee", "ok")).toEqual(expect.arrayContaining(["place", "color", "print", "outfit"]));
+    expect(await said("halfmoon-logo-tee", "changed")).toEqual([]);
+    expect(await said("orchard-check-top", "changed")).toEqual(["color"]);
   }, 60_000);
 
   it("names only the part of a change that the ruler cannot explain", async () => {

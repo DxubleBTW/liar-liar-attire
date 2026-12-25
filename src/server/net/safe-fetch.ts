@@ -8,6 +8,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { isPublicAddress } from "@/server/net/addresses";
+import { platform } from "@/server/platform";
 
 export const DEFAULT_MAX_BYTES = 12 * 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 15_000;
@@ -50,6 +51,7 @@ export type Resolver = (hostname: string) => Promise<readonly string[]>;
 const systemResolver: Resolver = async (hostname) => (await dnsLookup(hostname, { all: true })).map((found) => found.address);
 
 interface Target {
+  href: string;
   secure: boolean;
   /** Host as written in the URL, already lower-cased by URL parsing. Safe to show. */
   host: string;
@@ -86,6 +88,7 @@ function parseTarget(raw: string, options: FetchImageOptions): Target {
     throw new FetchProblem("host-not-allowed", `Downloading images from ${host || "this address"} is not allowed.`);
   }
   return {
+    href: url.href,
     secure: !loopbackTest,
     host,
     connectHost: host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host,
@@ -125,48 +128,79 @@ function pinnedLookup(address: string): LookupFunction {
   };
 }
 
-function send(target: Target, address: string, signal: AbortSignal): Promise<IncomingMessage> {
+const HEADERS = { accept: "image/png, image/jpeg", "accept-encoding": "identity", "user-agent": "node" } as const;
+
+/** One answer, however it was fetched. */
+interface Answer {
+  status: number;
+  length: string | null | undefined;
+  body: AsyncIterable<unknown>;
+  stop(): void;
+  /** False when the connection ended before the body did. */
+  whole(): boolean;
+}
+
+function send(target: Target, address: string, signal: AbortSignal): Promise<Answer> {
   const options: RequestOptions = {
     hostname: target.connectHost,
     port: target.port,
     path: target.path,
     method: "GET",
-    headers: { accept: "image/png, image/jpeg", "accept-encoding": "identity", "user-agent": "node" },
+    headers: HEADERS,
     lookup: pinnedLookup(address),
     agent: false,
     signal,
   };
   return new Promise((resolve, reject) => {
-    const req = target.secure ? httpsRequest(options, resolve) : httpRequest(options, resolve);
-    req.on("error", (error) => {
-      reject(new FetchProblem("network", `Could not download the image from ${target.host}.`, { cause: error }));
-    });
+    const answered = (res: IncomingMessage): void =>
+      resolve({ status: res.statusCode ?? 0, length: res.headers["content-length"], body: res, stop: () => void res.destroy(), whole: () => res.complete });
+    const req = target.secure ? httpsRequest(options, answered) : httpRequest(options, answered);
+    req.on("error", (error) => reject(unreachable(target, error)));
     req.end();
   });
 }
 
-async function readBody(res: IncomingMessage, target: Target, maxBytes: number): Promise<Uint8Array> {
-  const status = res.statusCode ?? 0;
+const unreachable = (target: Target, cause: unknown): FetchProblem => new FetchProblem("network", `Could not download the image from ${target.host}.`, { cause });
+
+/**
+ * For Cloudflare, which has no DNS or sockets of its own. There the runtime keeps fetch away from private addresses
+ * (global_fetch_strictly_public in wrangler.jsonc).
+ */
+async function sendWithFetch(target: Target, signal: AbortSignal): Promise<Answer> {
+  let res: Response;
+  try {
+    res = await fetch(target.href, { headers: HEADERS, redirect: "manual", signal });
+  } catch (error) {
+    throw unreachable(target, error);
+  }
+  const reader = res.body?.getReader();
+  // A body that is cut off throws while it is read.
+  async function* chunks(): AsyncGenerator<Uint8Array> {
+    for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) yield next.value;
+  }
+  return { status: res.status, length: res.headers.get("content-length"), body: chunks(), stop: () => void reader?.cancel().catch(() => undefined), whole: () => true };
+}
+
+async function readBody(res: Answer, target: Target, maxBytes: number): Promise<Uint8Array> {
+  const { status } = res;
   const tooLarge = (): FetchProblem =>
     new FetchProblem("too-large", `The image from ${target.host} is larger than ${maxBytes} bytes.`);
   if (status >= 300 && status < 400) {
-    res.destroy();
+    res.stop();
     throw new FetchProblem("redirect", `${target.host} answered with a redirect (HTTP ${status}), which is not followed.`, { status });
   }
   if (status !== 200) {
-    res.destroy();
+    res.stop();
     throw new FetchProblem("http-status", `Image download from ${target.host} failed with HTTP ${status}.`, { status });
   }
-  const declared = Number(res.headers["content-length"]);
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    res.destroy();
+  if (Number(res.length ?? 0) > maxBytes) {
+    res.stop();
     throw tooLarge();
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
-  const body: AsyncIterable<unknown> = res;
   try {
-    for await (const chunk of body) {
+    for await (const chunk of res.body) {
       if (!(chunk instanceof Uint8Array)) throw new TypeError("Response body chunk is not bytes.");
       total += chunk.length;
       // Counted on bytes actually received, so a missing or false Content-Length cannot get past it.
@@ -174,11 +208,11 @@ async function readBody(res: IncomingMessage, target: Target, maxBytes: number):
       chunks.push(chunk);
     }
   } catch (error) {
-    res.destroy();
+    res.stop();
     if (error instanceof FetchProblem) throw error;
     throw new FetchProblem("network", `The download from ${target.host} was cut off.`, { cause: error });
   }
-  if (!res.complete) throw new FetchProblem("network", `The download from ${target.host} was cut off.`);
+  if (!res.whole()) throw new FetchProblem("network", `The download from ${target.host} was cut off.`);
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -209,10 +243,10 @@ export async function fetchImage(url: string, options: FetchImageOptions, resolv
     }, timeoutMs);
   });
   const work = (async () => {
+    if (platform() && (isIP(target.connectHost) === 0 || target.loopbackTest)) return readBody(await sendWithFetch(target, controller.signal), target, maxBytes);
     const address = await pickAddress(target, resolve);
     controller.signal.throwIfAborted();
-    const res = await send(target, address, controller.signal);
-    return readBody(res, target, maxBytes);
+    return readBody(await send(target, address, controller.signal), target, maxBytes);
   })();
   try {
     return await Promise.race([work, deadline]);

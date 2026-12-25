@@ -5,7 +5,7 @@
 import type { Raster } from "@/core/image/raster";
 import type { Store } from "./store/memory-store";
 
-/** Reads and writes our own JPEGs. Pictures from visitors never come this way: those need sharp. */
+/** Reads and writes JPEGs we made or bought. Pictures from visitors never come this way: those need sharp. */
 export interface JpegCodec {
   /** Opaque RGBA pixels, at the size of the file. */
   decode(bytes: Uint8Array): Promise<Raster>;

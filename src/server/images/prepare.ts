@@ -7,7 +7,7 @@
 import type { ResizeOptions, SharpOptions } from "sharp";
 import type { ContentHash } from "@/core/domain";
 import type { Raster } from "@/core/image/raster";
-import { platform } from "@/server/platform";
+import { platform, type JpegCodec } from "@/server/platform";
 import { sha256Hex } from "@/server/store/memory-store";
 import { loadSharp } from "./sharp";
 
@@ -16,6 +16,8 @@ export const MAX_INPUT_PIXELS = 40_000_000;
 export const MAX_UPLOAD_SIDE = 1600;
 export const MIN_UPLOAD_SIDE = 256;
 export const MAX_PREPARED_BYTES = 4 * 1024 * 1024;
+/** Results are measured at this size at most. Bigger pictures cost time and add nothing. */
+export const MEASURE_SIDE = 1536;
 const QUALITIES: readonly number[] = [88, 80, 72, 64, 56, 48, 40];
 const WHITE = { r: 255, g: 255, b: 255 };
 
@@ -128,12 +130,42 @@ export async function prepareUpload(bytes: Uint8Array): Promise<PreparedUpload> 
   throw new ImageProblem("too-large");
 }
 
+/** The size in a JPEG's frame header, read without opening the picture. Null when there is none. */
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const two = (at: number): number => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+  // Every part starts with FF, its kind and its length. C0 to CF are frame headers, except these three.
+  const others: readonly number[] = [0xc4, 0xc8, 0xcc];
+  for (let at = 2; at + 9 <= bytes.length && bytes[at] === 0xff; at += 2 + two(at + 2)) {
+    const kind = bytes[at + 1] ?? 0;
+    if (kind >= 0xc0 && kind <= 0xcf && !others.includes(kind)) return { height: two(at + 5), width: two(at + 7) };
+  }
+  return null;
+}
+
+/** The WebAssembly reader fills a picture that was cut off with grey and says nothing, so look for the end mark. */
+const endsLikeJpeg = (bytes: Uint8Array): boolean => {
+  for (let at = bytes.length - 2; at >= Math.max(0, bytes.length - 1024); at--) if (bytes[at] === 0xff && bytes[at + 1] === 0xd9) return true;
+  return false;
+};
+
+/** The same check where there is no sharp. Clothsy's pictures have all been JPEGs of the size we measure at. */
+async function inspectWith(codec: JpegCodec, bytes: Uint8Array, mime: ImageMime): Promise<{ mime: ImageMime; width: number; height: number }> {
+  if (mime !== "image/jpeg") throw new ImageProblem("unsupported");
+  const size = jpegSize(bytes);
+  if (!size || size.width < 1 || size.height < 1 || !endsLikeJpeg(bytes)) throw new ImageProblem("corrupt");
+  if (Math.max(size.width, size.height) > MEASURE_SIDE) throw new ImageProblem("too-many-pixels");
+  await guard(codec.decode(bytes));
+  return { mime, ...size };
+}
+
 /**
  * Checks a try-on result we must store unchanged: JPEG or PNG by content, under the pixel cap, and
  * every pixel decodes. Returns facts only, never bytes. Width and height are as displayed, after EXIF rotation.
  */
 export async function inspectResult(bytes: Uint8Array): Promise<{ mime: ImageMime; width: number; height: number }> {
   const mime = checkType(bytes);
+  const host = platform();
+  if (host) return inspectWith(host.jpeg, bytes, mime);
   const { width, height } = await readHeader(bytes, mime);
   // stats() reads every pixel, so a truncated or damaged file fails here.
   const sharp = await loadSharp();
@@ -149,7 +181,7 @@ export async function decodeRaster(bytes: Uint8Array, maxSide?: number): Promise
   const mime = checkType(bytes);
   const host = platform();
   if (host) {
-    // Only our own pictures get here on such a host, and those are JPEGs of at most the size we measure at.
+    // Only our own pictures and try-ons that passed inspectWith get here, and those are JPEGs of at most the size we measure at.
     const image = await guard(mime === "image/jpeg" ? host.jpeg.decode(bytes) : Promise.reject(new ImageProblem("unsupported")));
     if (maxSide !== undefined && Math.max(image.width, image.height) > maxSide) throw new ImageProblem("too-many-pixels");
     return image;

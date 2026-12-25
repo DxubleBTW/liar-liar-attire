@@ -1,8 +1,9 @@
 import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { createServer as createTcpServer, type AddressInfo, type Server, type Socket } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isPublicAddress } from "@/server/net/addresses";
 import { FetchProblem, fetchImage, type FetchImageOptions, type Resolver } from "@/server/net/safe-fetch";
+import type { Platform } from "@/server/platform";
 
 const PRIVATE = [
   "0.0.0.0", "0.255.255.255", "10.0.0.1", "10.255.255.255", "100.64.0.1", "100.127.255.255",
@@ -102,7 +103,15 @@ async function problem(work: Promise<unknown>): Promise<FetchProblem> {
   throw new Error("expected a FetchProblem");
 }
 
-describe("fetchImage over a local server", () => {
+/** Cloudflare has no DNS or sockets of its own, so there the same rules run on top of fetch. */
+describe.each(["sockets", "fetch"] as const)("fetchImage over a local server, with %s", (way) => {
+  beforeEach(() => {
+    if (way === "fetch") globalThis.liarLiarPlatform = {} as Platform;
+  });
+  afterEach(() => {
+    globalThis.liarLiarPlatform = undefined;
+  });
+
   it("returns the body bytes", async () => {
     const body = Buffer.alloc(5000, 7);
     const { base } = await http((_req, res) => res.end(body));
@@ -210,11 +219,31 @@ describe("fetchImage over a local server", () => {
       problem(fetchImage(`${base}/gone${query}`, LOCAL)),
       problem(fetchImage(`${base}/hang${query}`, { ...LOCAL, timeoutMs: 200 })),
       problem(fetchImage(`https://evil.test/r.png${query}`, REMOTE)),
-      problem(fetchImage(`https://images.example.com/r.png${query}`, REMOTE, answer("10.0.0.1"))),
+      problem(fetchImage(`https://10.0.0.1/r.png${query}`, { allowHosts: ["10.0.0.1"] })),
       problem(fetchImage(`http://images.example.com/r.png${query}`, REMOTE)),
     ]);
     expect(failures.map((p) => p.code)).toEqual(["redirect", "http-status", "timeout", "host-not-allowed", "private-address", "bad-url"]);
     for (const p of failures) expect(`${p.message} ${p.stack ?? ""}`).not.toContain("TOPSECRET");
+  });
+});
+
+describe("fetchImage on a host that only has fetch", () => {
+  it("never opens a socket of its own", async () => {
+    const { base } = await http((_req, res) => res.end("ok"));
+    const used: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.liarLiarPlatform = {} as Platform;
+    globalThis.fetch = (input, init) => {
+      used.push(`${String(input)} ${init?.redirect}`);
+      return real(input, init);
+    };
+    try {
+      await fetchImage(`${base}/r.png?a=1`, LOCAL, never);
+    } finally {
+      globalThis.fetch = real;
+      globalThis.liarLiarPlatform = undefined;
+    }
+    expect(used).toEqual([`${base}/r.png?a=1 manual`]);
   });
 });
 

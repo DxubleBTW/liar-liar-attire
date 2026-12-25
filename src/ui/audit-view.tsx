@@ -8,7 +8,7 @@ import { capturedBetween, compare, leadRun, matrix, progress, shirtRun, speed, v
 import { VERDICT_LABEL, VERDICTS, type Audit, type Verdict } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { isBuiltIn, photoUrl, pictureUrl } from "@/sample/urls";
-import { ApiErrorSchema, AuditReplySchema } from "@/shared/api";
+import { ApiErrorSchema, AuditReplySchema, isJudgeCheck } from "@/shared/api";
 import { pictureLabel, span, when } from "./bits";
 import { Hanging } from "./garment";
 import { DriftIcon, OutcomeIcon, VerdictIcon } from "./icons";
@@ -144,6 +144,8 @@ function useAdvancing(loaded: Audit): { audit: Audit; problem: string | null; re
   const [audit, setAudit] = useState(loaded);
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = audit.runs.some((r) => r.state.status === "queued" || r.state.status === "running");
+  // Clothsy counts how often we ask, so while it works we look every three seconds.
+  const pause = audit.mode === "live" && audit.runs.some((r) => r.state.status === "running") ? 3_000 : 400;
   useEffect(() => {
     if (!waiting || problem) return;
     let stopped = false;
@@ -156,9 +158,9 @@ function useAdvancing(loaded: Audit): { audit: Audit; problem: string | null; re
         },
         () => { if (!stopped) setProblem("We lost the connection. Your finished results are safe."); },
       );
-    }, 400);
+    }, pause);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [audit, waiting, problem]);
+  }, [audit, waiting, problem, pause]);
   return { audit, problem, resume: () => setProblem(null), replace: setAudit };
 }
 
@@ -168,6 +170,7 @@ function ProgressLine({ audit, state, problem, resume }: { audit: Audit; state: 
   return (
     <div className="box mt-10">
       <p className="font-semibold tabular-nums" aria-live="polite">{problem ?? `Dressing and checking: ${finished} of ${state.total} ${state.total === 1 ? "picture" : "pictures"} done.`}</p>
+      {audit.mode === "live" && !problem ? <p className="mt-1 text-soft">Clothsy is making these now, test shirt first. The ones we bought took 15 to 26 seconds each.</p> : null}
       <progress className="sr-only" max={state.total} value={finished} aria-label="Pictures done" />
       <div aria-hidden="true" className="mt-4 flex flex-wrap gap-1.5 text-[1.1rem]">
         {audit.runs.map(({ id, state: { status } }) => <span key={`${id}-${status}`} className={status === "running" ? "tile-wait" : status === "queued" ? "opacity-60" : "tile-turn"}>{status === "done" ? <OutcomeIcon outcome="ok" /> : status === "failed" ? <OutcomeIcon outcome="changed" /> : <VerdictIcon verdict={null} />}</span>)}
@@ -204,7 +207,7 @@ function FailedTries({ audit, canEdit, onRetry }: { audit: Audit; canEdit: boole
   return (
     <div className="box box-note mt-10 max-w-3xl">
       <p className="font-semibold">{failed.length} {failed.length === 1 ? "picture" : "pictures"} never arrived. We count that as &ldquo;could not check&rdquo;, not as a pass.</p>
-      {again.length === 0 ? null : audit.mode === "live" ? (
+      {again.length === 0 ? null : audit.mode === "live" && !isJudgeCheck(audit.id) ? (
         <p className="mt-1 text-soft">Run the same live-check command again. It picks up the {again.length} that can be tried again and shows the price first.</p>
       ) : canEdit ? (
         <button type="button" className="btn btn-small no-print mt-3" disabled={busy} onClick={retry}>{busy ? "Starting" : `Try ${again.length === 1 ? "it" : `${again.length} of them`} again`}</button>
@@ -352,7 +355,7 @@ function Take({ audit, sample, canEdit }: { audit: Audit; sample: boolean; canEd
       </div>
       <p className="mt-3 max-w-[52ch] text-base text-soft">{sample ? "Decisions you make here stay in this browser and are not part of the downloads." : canEdit ? "Anyone with the link can read this check. Only this browser can change decisions or delete it." : "You are reading a shared check. Only the browser that started it can change it."}</p>
       <div className="mt-5 flex flex-wrap gap-2">
-        {audit.mode === "replay" ? null : <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>}
+        {isJudgeCheck(audit.id) ? <Link className="btn btn-small btn-plain" href="/audits/new">Start another check</Link> : audit.mode === "replay" ? null : <Link className="btn btn-small btn-plain" href={`/audits/new?after=${audit.id}`}>Check again and compare</Link>}
         {canEdit && !asking ? <button type="button" className="btn btn-small btn-plain" onClick={() => setAsking(true)}>Delete this check</button> : null}
       </div>
       {asking ? (

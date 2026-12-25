@@ -1,7 +1,7 @@
 /**
  * The public site on Cloudflare. Pictures and scripts are served as files. Everything else goes to one Durable Object:
  * the free plan gives a plain Worker too little computing time to measure a picture, and one object with its own
- * database means every visitor sees the same checks. Paid try-ons are always off here.
+ * database means every visitor sees the same checks and one credit ledger counts every paid try-on.
  */
 import { DurableObject } from "cloudflare:workers";
 import DECODER from "@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm";
@@ -10,9 +10,7 @@ import { createWasmJpeg } from "@/server/images/jpeg-wasm";
 import { createSqlStore } from "@/server/store/sql-store";
 import next from "../.open-next/worker.js";
 import { APP_FILES } from "./app-files";
-
-/** Where visitors belong. cloudflare/address holds the front door there. */
-const ADDRESS = "https://liar-liar-attire.pages.dev";
+import { ADDRESS } from "./site-address";
 
 export class Site extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {

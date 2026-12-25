@@ -20,6 +20,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Probe"] },
     { "tag": "v2", "new_sqlite_classes": ["Site"], "deleted_classes": ["Probe"] }
   ],
-  // No key and no budget: this site cannot spend a credit.
-  "vars": { "LIVE_TRYON_ENABLED": "no", "TRUST_PROXY": "yes" }
+  // A judge with the private code may start small live checks, at most 15 credits ever. The key and the code are secrets
+  // that only npm run live:on sends. Without them this site cannot spend a credit.
+  "vars": { "LIVE_TRYON_ENABLED": "yes", "LIVE_CREDIT_BUDGET": "15", "TRUST_PROXY": "yes" }
 }

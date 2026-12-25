@@ -27,6 +27,9 @@
     "save-replay": "tsx --env-file-if-exists=.env scripts/save-replay.ts",
     "build:cloudflare": "tsx scripts/build-cloudflare.ts",
     "preview:cloudflare": "wrangler dev --port 3310",
+    "preview:judge": "wrangler dev --port 3310 -c tests/cloudflare/wrangler.jsonc",
+    "live:on": "tsx --env-file-if-exists=.env scripts/live-on.ts",
+    "live:off": "tsx scripts/live-on.ts off",
     "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy",
     "check:audit": "tsx --env-file-if-exists=.env scripts/check.ts"
   },

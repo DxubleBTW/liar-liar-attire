@@ -144,6 +144,8 @@
   .choice:active { transform: scale(0.98); }
   .choice:has(:checked), .choice[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ice); background: var(--raised-up); }
   .choice:has(:focus-visible) { outline: 3px solid var(--night-focus); outline-offset: 3px; }
+  .choice:has(:disabled) { opacity: 0.5; }
+  .choice :disabled { cursor: not-allowed; }
   .choice input { position: absolute; z-index: 2; right: 0.6rem; top: 0.6rem; width: 2rem; height: 1.8rem; appearance: none; border-radius: 7px; background: var(--night-chip); box-shadow: inset 0 0 0 1.5px var(--ice-soft); cursor: pointer; }
   .choice input:focus-visible { outline: none; }
   .choice input::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(165deg, color-mix(in oklab, var(--good) 80%, var(--white)), var(--good) 40%, color-mix(in oklab, var(--good) 80%, var(--night-deep))); box-shadow: inset 0 1px 1px var(--gloss); opacity: 0; transform: rotateY(-90deg); transition: transform 320ms var(--ease-land), opacity 80ms ease; }

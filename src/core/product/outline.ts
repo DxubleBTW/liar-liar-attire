@@ -101,6 +101,13 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
   if (distinct.length === 0 || clear < 0.45) return null;
   const patience = reach * (clear > 0.9 ? 0.05 : 0.1);
   const tee = lab(before, center.x);
+  // An engine that slims a body moves the arms in with it, to where the photo still had the old top. So we also look up
+  // what an arm looks like on this line of the photo: neither the old top nor the wall.
+  const bare = Array.from({ length: 2 * reach + 1 }, (_, i) => ({ x: center.x + i - reach })).flatMap(({ x }) => {
+    const l = lab(before, x);
+    return l && tee && dyeDistance(l, tee) > 9 && dyeDistance(l, wallAt(x)) > 9 ? [l] : [];
+  });
+  const arm = bare.length >= rim ? typical(bare) : null;
   const edge = (dir: 1 | -1): number | null => {
     let last = 0;
     let misses = 0;
@@ -114,7 +121,8 @@ export function widthAt(image: Raster, before: Raster, center: Point, dyes: read
       // the old top, only the wall's general color can speak, and shaded fabric may look much like it: that takes more.
       const elsewhere = tee === null || dyeDistance(then, tee) > 9;
       const wall = dyeDistance(now, wallAt(x));
-      const outside = elsewhere ? Math.min(dyeDistance(now, then), wall + 1) : wall < WALL || dyeDistance(now, then) < WALL ? 0 : Math.min(wall, dyeDistance(now, then)) + 2;
+      const skin = arm ? dyeDistance(now, arm) : Infinity;
+      const outside = elsewhere ? Math.min(dyeDistance(now, then), wall + 1) : wall < WALL || dyeDistance(now, then) < WALL ? 0 : Math.min(wall, dyeDistance(now, then), skin) + 2;
       const own = nearestShade(now, distinct);
       if (own <= outside) {
         last = d;

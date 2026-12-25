@@ -1,6 +1,6 @@
 /** Public pictures: audit results by hash, the photo set, and the test shirt. Shopper uploads are never served here. */
 import { ContentHashSchema } from "@/core/domain";
-import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, OWN_PHOTO } from "@/core/people";
+import { OWN_PHOTO, SAMPLE_PEOPLE, SENT_PEOPLE } from "@/core/people";
 import { createDesign, SHIRT_VERSION, type DesignId } from "@/core/shirt/design";
 import { shapesToSvg, shirtShapes } from "@/core/shirt/shapes";
 import type { App } from "@/server/app";
@@ -22,7 +22,7 @@ export const getImage = (app: App) => (_request: Request, params: Promise<{ hash
     });
   });
 
-const PHOTO_SET = new Set([...DRAWN_PEOPLE, ...FICTIONAL_PEOPLE].map((p) => p.id));
+const PHOTO_SET = new Set([...SAMPLE_PEOPLE, ...SENT_PEOPLE].map((p) => p.id));
 
 export const getPersonPhoto = (app: App) => (_request: Request, params: Promise<{ id: string }>): Promise<Response> =>
   guarded("GET /api/people/[id]/photo", async () => {

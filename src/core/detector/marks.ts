@@ -11,6 +11,8 @@ import { THRESHOLDS as T } from "./thresholds";
 export interface MarkResult extends MarkReading {
   mark: Mark;
   cell: SeenCell | null;
+  /** Where it was found by its color alone, when its outline could not be made out. */
+  spot?: { row: number; col: number; white: Rgb };
   /** Printed color with the light removed. Null when we should not judge it. */
   lab: Oklab | null;
 }
@@ -231,6 +233,8 @@ function forgiveCovered(results: MarkResult[]): void {
 const ALONG = [-0.24, -0.12, 0, 0.12, 0.24];
 const SLACK = [-0.05, 0, 0.05];
 const MIN_GAP_PIXELS = 3;
+/** A square further off the fitted surface than this, as a share of the spacing, was swung sideways. Its gaps are elsewhere, and the print check reports it. */
+const SWUNG = 0.2;
 
 /**
  * Ink running across the bare fabric between two neighbors, side by side or one below the other. The place comes from
@@ -239,19 +243,26 @@ const MIN_GAP_PIXELS = 3;
 function markBridges(image: Raster, design: ShirtDesign, surface: Located["surface"], results: MarkResult[]): void {
   const at = new Map(results.map((r) => [r.id, r]));
   const joined: [MarkResult, MarkResult][] = [];
+  /** Two squares that became one long block have no outline of their own, only a place where their color shows. */
+  const placeOf = ({ cell, spot }: MarkResult): { row: number; col: number; white: Rgb } | null => (cell ? (cell.lab && !swung(cell) ? cell : null) : spot ?? null);
+  const swung = ({ row, col, blob }: SeenCell): boolean => {
+    const [home, { perCol, perRow }] = [surface.at(col, row), surface.slope(col, row)];
+    return Math.hypot(blob.center.x - home.x, blob.center.y - home.y) > SWUNG * Math.min(Math.hypot(perCol.x, perCol.y), Math.hypot(perRow.x, perRow.y));
+  };
   for (const a of results) {
     for (const [down, right] of [[0, 1], [1, 0]] as const) {
       const b = at.get(`R${a.mark.row + 1 + down}C${a.mark.col + 1 + right}`);
-      if (!b?.cell || !a.cell || a.state !== "present" || b.state !== "present" || !a.cell.lab || !b.cell.lab) continue;
-      if (Math.abs(a.cell.row - b.cell.row) + Math.abs(a.cell.col - b.cell.col) !== 1) continue;
-      const col = (a.cell.col + b.cell.col) / 2;
-      const row = (a.cell.row + b.cell.row) / 2;
+      if (a.state !== "present" || b?.state !== "present") continue;
+      const [here, next] = [placeOf(a), placeOf(b)];
+      if (!here || !next || Math.abs(here.row - next.row) + Math.abs(here.col - next.col) !== 1) continue;
+      const col = (here.col + next.col) / 2;
+      const row = (here.row + next.row) / 2;
       const middle = surface.at(col, row);
       const { perCol, perRow } = surface.slope(col, row);
       const [across, along] = right ? [perCol, perRow] : [perRow, perCol];
       const gap = right ? 1 - design.marks[0]!.rect.w / design.pitchX : 1 - design.marks[0]!.rect.h / design.pitchY;
       if (gap * Math.hypot(across.x, across.y) < MIN_GAP_PIXELS) continue;
-      const white = a.cell.white;
+      const { white } = here;
       const bare = (t: number): boolean => SLACK.some((o) => {
         const c = pixelAt(image, middle.x + across.x * o + along.x * t, middle.y + across.y * o + along.y * t);
         return c !== null && isFabric(divide(c, white), 0.14);
@@ -307,7 +318,7 @@ function lookFor(image: Raster, design: ShirtDesign, found: Located, mark: Mark,
   const underCover = covered(image, frame, gutter.x, light);
   const faint = readInk(image, frame, gutter.x, light);
   if (!underCover && faint.lab && mark.color !== "ink" && sameHue(faint.lab, mark.color) && faint.lab.L > COLOR_LAB[mark.color].L - 0.12 && reach <= 2) {
-    return result("present", "Found, but the color is very faint.", { quad, lab: faint.clipped ? null : faint.lab, colorError: colorDistance(faint.lab, COLOR_LAB[mark.color]) });
+    return result("present", "Found, but the color is very faint.", { quad, lab: faint.clipped ? null : faint.lab, colorError: colorDistance(faint.lab, COLOR_LAB[mark.color]), spot: { row: row.at, col: col.at, white: light } });
   }
   if (seen.skin > 0.25 || pale) return result("hidden", "Something is in front of it, most likely an arm or hand.", { quad });
   if (inColumn.length < 2 && !besideRow) return result("unreadable", "This side of the shirt turns away from the camera.", { quad });

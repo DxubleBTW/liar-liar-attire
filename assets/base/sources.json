@@ -1,0 +1,42 @@
+[
+  {
+    "id": "tee-1",
+    "file": "tee-1.jpg",
+    "tool": "OpenAI built-in image generation in Codex",
+    "madeOn": "2026-12-24",
+    "askedFor": "Blank white heavyweight cotton T-shirt on a slim matte-black hanger, seen straight from the front, hard flash from the upper left, crisp folds, one even mid-blue background, nothing printed on it.",
+    "bytes": 255310,
+    "sha256": "e8272b4146e7f99f04965a7b7b47852e29ee5cb626fb1c8a7c62f88a4f48a936",
+    "processing": "Converted from PNG to JPEG. scripts/plates/make.py cuts the shirt out and measures its folds."
+  },
+  {
+    "id": "tee-2",
+    "file": "tee-2.jpg",
+    "tool": "OpenAI built-in image generation in Codex",
+    "madeOn": "2026-12-24",
+    "askedFor": "Blank white heavyweight cotton T-shirt on a slim matte-black hanger, seen straight from the front, hard flash from the upper left, crisp folds, one even mid-blue background, nothing printed on it.",
+    "bytes": 228008,
+    "sha256": "42a1f16ea1f7beec9240a1f175f1bde453797de13a3732984f3a176a8bef6023",
+    "processing": "Converted from PNG to JPEG. scripts/plates/make.py cuts the shirt out and measures its folds."
+  },
+  {
+    "id": "tee-3",
+    "file": "tee-3.jpg",
+    "tool": "OpenAI built-in image generation in Codex",
+    "madeOn": "2026-12-24",
+    "askedFor": "Blank white heavyweight cotton T-shirt on a slim matte-black hanger, seen straight from the front, hard flash from the upper left, crisp folds, one even mid-blue background, nothing printed on it.",
+    "bytes": 247244,
+    "sha256": "26357547070f01ee0359cdd8cb2756e7e37f4b0343bdbd0b2c1bac25c1631d0d",
+    "processing": "Converted from PNG to JPEG. scripts/plates/make.py cuts the shirt out and measures its folds."
+  },
+  {
+    "id": "tee-flat",
+    "file": "tee-flat.jpg",
+    "tool": "OpenAI built-in image generation in Codex",
+    "madeOn": "2026-12-24",
+    "askedFor": "The same blank white T-shirt laid flat and smoothed out, seen straight from above, on the same blue background.",
+    "bytes": 144248,
+    "sha256": "77b32db9b2ea70fc1b2a8ac82ff6aab3e6553348337fc53b4eb71f45ec60362d",
+    "processing": "Converted from PNG to JPEG. scripts/plates/make.py cuts the shirt out and measures its folds."
+  }
+]

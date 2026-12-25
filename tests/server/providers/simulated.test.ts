@@ -1,12 +1,12 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { productRaster } from "@/catalog/products";
+import { productCloth } from "@/catalog/products";
 import type { GarmentRef } from "@/core/domain";
 import type { TryOnRequest } from "@/server/contracts";
 import { createSimulatedProvider, type SimulationPlan } from "@/server/providers/simulated";
 import { CALM, SIMULATOR_VERSION, type Lie } from "@/sim/changes";
-import { getMannequin } from "@/sim/people";
-import { renderGarmentTryOn } from "@/sim/render";
+import { sceneOf } from "@/server/scenes";
+import { wearGarment } from "@/sim/wear";
 import { SAMPLE_PNG } from "../../support/clothsy-simulator";
 import { failureOf, makeRequest, successOf } from "./live-harness";
 
@@ -27,7 +27,7 @@ describe("simulated provider", () => {
     expect(outcome.source).toEqual({ mode: "simulated", simulatorVersion: SIMULATOR_VERSION, seed: 3 });
     expect(outcome.latencyMs).toBeGreaterThan(0);
     const meta = await sharp(outcome.bytes).metadata();
-    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 768, 1152]);
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 640, 800]);
   });
 
   it("gives the same bytes for the same request, and different bytes for another seed or lie", async () => {
@@ -56,7 +56,7 @@ describe("simulated provider", () => {
   it("draws a product at scale 0.5 and encodes at the plan's JPEG quality", async () => {
     const harmless = { ...CALM, jpegQuality: 60 };
     const outcome = successOf(await providerWith({ harmless }).start(ask(PRODUCT)));
-    const drawn = renderGarmentTryOn(getMannequin("m2"), { raster: productRaster(PRODUCT.id, 0.5), scale: 0.5 }, { lies: [], harmless, seed: 3 });
+    const drawn = wearGarment((await sceneOf("m2"))!, { raster: productCloth(PRODUCT.id, 0.5), scale: 0.5 }, { lies: [], harmless, seed: 3 });
     const { width, height, data } = drawn.image;
     const expected = await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), { raw: { width, height, channels: 4 } })
       .removeAlpha()
@@ -65,7 +65,7 @@ describe("simulated provider", () => {
     expect(Buffer.from(outcome.bytes).equals(expected)).toBe(true);
   });
 
-  it("fails plainly for an unknown mannequin or garment, and check() has nothing to check", async () => {
+  it("fails plainly for an unknown person or garment, and check() has nothing to check", async () => {
     const provider = providerWith();
     expect(failureOf(await provider.start(ask(SHIRT, { personId: "someone" })))).toMatchObject({ kind: "failed", creditSpent: false });
     expect(failureOf(await provider.start(ask({ kind: "product", id: "no-such-tee" })))).toMatchObject({ kind: "failed" });

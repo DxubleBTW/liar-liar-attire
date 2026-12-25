@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CheckId, GarmentRef, Reading } from "@/core/domain";
-import { photoOf, seedOf } from "@/sample/scenario";
+import { PHOTO, seedOf } from "@/sample/scenario";
 import type { ImageInput, TryOnRequest } from "@/server/contracts";
 import { measure, type ShirtPicture } from "@/server/measure";
 import { createPhotoSource } from "@/server/photos";
@@ -13,7 +13,7 @@ const TEE: GarmentRef = { kind: "product", id: "halfmoon-logo-tee" };
 const CHECKS: CheckId[] = ["place", "color", "length", "silhouette", "print", "logo", "outfit"];
 
 /** The honest simulator with the same light and seed as the person's photo, like the sample audits. */
-const provider = createSimulatedProvider({ plan: (r) => ({ lies: [], harmless: photoOf(r.personId), seed: seedOf(r.personId) }) });
+const provider = createSimulatedProvider({ plan: (r) => ({ lies: [], harmless: PHOTO, seed: seedOf(r.personId) }) });
 
 let photo: ImageInput;
 let shirt: ShirtPicture;
@@ -38,24 +38,24 @@ beforeAll(async () => {
 describe("measure with real simulated pictures", () => {
   it("finds no change on an honest product on m1, and could check its shape and color", async () => {
     const r = await measure(TEE, tee, photo.bytes, shirt);
-    expect([r.kind, r.imageWidth, r.imageHeight]).toEqual(["product", 768, 1152]);
+    expect([r.kind, r.imageWidth, r.imageHeight]).toEqual(["product", 640, 800]);
     expect(r.findings.map((f) => f.check)).toEqual(CHECKS);
     expect(r.findings.filter((f) => f.outcome === "changed")).toEqual([]);
     expect([outcomeOf(r, "color"), outcomeOf(r, "length"), outcomeOf(r, "silhouette")]).toEqual(["ok", "ok", "ok"]);
   });
 
   it("still reads a result returned at half size, at the size of the shirt picture", async () => {
-    const half = new Uint8Array(await sharp(tee).resize(384, 576).jpeg({ quality: 92 }).toBuffer());
+    const half = new Uint8Array(await sharp(tee).resize(320, 400).jpeg({ quality: 92 }).toBuffer());
     const r = await measure(TEE, half, photo.bytes, shirt);
-    expect([r.kind, r.imageWidth, r.imageHeight]).toEqual(["product", 768, 1152]);
+    expect([r.kind, r.imageWidth, r.imageHeight]).toEqual(["product", 640, 800]);
     expect(r.findings.map((f) => f.check)).toEqual(CHECKS);
     expect(r.findings.filter((f) => f.outcome === "changed")).toEqual([]);
   });
 
   it("says unchecked for length and outline on a square result instead of a fib", async () => {
-    const square = new Uint8Array(await sharp(tee).resize(768, 768, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer());
+    const square = new Uint8Array(await sharp(tee).resize(640, 640, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer());
     const r = await measure(TEE, square, photo.bytes, shirt);
-    expect([r.imageWidth, r.imageHeight]).toEqual([768, 768]);
+    expect([r.imageWidth, r.imageHeight]).toEqual([640, 640]);
     expect([outcomeOf(r, "length"), outcomeOf(r, "silhouette")]).toEqual(["unchecked", "unchecked"]);
     expect(r.findings.filter((f) => f.outcome === "changed")).toEqual([]);
   });

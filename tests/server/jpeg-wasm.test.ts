@@ -3,12 +3,12 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createDesign } from "@/core/shirt/design";
 import { readTestShirt } from "@/core/detector/read-shirt";
-import { MANNEQUINS } from "@/sim/people";
-import { renderShirtTryOn } from "@/sim/render";
-import { fibsFor, photoOf, seedOf } from "@/sample/scenario";
+import { fibsFor, PHOTO, seedOf } from "@/sample/scenario";
 import { createWasmJpeg } from "@/server/images/jpeg-wasm";
 import { decodeRaster } from "@/server/images/prepare";
 import type { JpegCodec } from "@/server/platform";
+import { sceneOf } from "@/server/scenes";
+import { wearShirt } from "@/sim/wear";
 
 const codec = path.join(process.cwd(), "node_modules", "@jsquash", "jpeg", "codec");
 const load = async (file: string): Promise<WebAssembly.Module> => WebAssembly.compile(await readFile(path.join(codec, file)));
@@ -32,9 +32,8 @@ describe("the JPEG reader and writer for hosts without sharp", () => {
   });
 
   it("writes a picture that gives the same reading of the test shirt as sharp's", async () => {
-    const person = MANNEQUINS[0]!;
     const garment = { kind: "test-shirt", id: "blocks" } as const;
-    const { image } = renderShirtTryOn(person, createDesign("blocks"), { lies: fibsFor("first", person.id, garment), harmless: photoOf(person.id), seed: seedOf(person.id) });
+    const { image } = wearShirt((await sceneOf("m4"))!, createDesign("blocks"), { lies: fibsFor("update", "m4", garment), harmless: PHOTO, seed: seedOf("m4") });
     const read = readTestShirt(await jpeg.decode(await jpeg.encode(image, 82)), createDesign("blocks"), null);
     const sharp = (await import("sharp")).default;
     const theirs = await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } }).removeAlpha().jpeg({ quality: 82 }).toBuffer();

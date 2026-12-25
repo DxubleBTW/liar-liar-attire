@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { DEFAULT_BASE_URL } from "clothsy-ai";
 import { z } from "zod";
 import type { Audit } from "@/core/domain";
-import { fibsFor, photoOf, seedOf } from "@/sample/scenario";
+import { fibsFor, PHOTO, seedOf } from "@/sample/scenario";
 import { builtIn } from "@/sample";
 import type { TryOnProvider } from "./contracts";
 import { readAsset } from "./assets";
@@ -137,7 +137,7 @@ export function createApp(options: AppOptions): App {
   const choose = (audit: Audit): TryOnProvider | null => {
     if (audit.mode === "simulated") {
       const scenario = audit.scenario ?? "first";
-      return createSimulatedProvider({ plan: (r) => ({ lies: fibsFor(scenario, r.personId, r.garment), harmless: photoOf(r.personId), seed: seedOf(r.personId) }) });
+      return createSimulatedProvider({ plan: (r) => ({ lies: fibsFor(scenario, r.personId, r.garment), harmless: PHOTO, seed: seedOf(r.personId) }) });
     }
     // Real results saved in assets/replay. A pair that was never saved fails and says so.
     if (audit.mode === "replay") return createReplayProvider(replayPack);

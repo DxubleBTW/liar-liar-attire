@@ -5,10 +5,10 @@ import { readTestShirt } from "@/core/detector/read-shirt";
 import { createRaster, type Raster } from "@/core/image/raster";
 import { hexToRgb } from "@/core/image/color";
 import { createDesign, PALETTE, type Mark } from "@/core/shirt/design";
-import { digitRects } from "@/core/shirt/digits";
+import { inkAt, placeDigits } from "@/core/shirt/digits";
 import { CALM } from "@/sim/changes";
-import { MANNEQUINS } from "@/sim/people";
-import { renderShirtTryOn } from "@/sim/render";
+import { MANNEQUINS } from "../drawn/people";
+import { renderShirtTryOn } from "../drawn/render";
 
 const design = createDesign("blocks");
 
@@ -29,13 +29,13 @@ function repaint(image: Raster, changes: Record<number, number>): Raster {
   for (const [printed, now] of Object.entries(changes)) {
     const mark: Mark = design.marks.find((m) => m.number === Number(printed))!;
     const [tl, tr, br, bl] = reading.marks.find((m) => m.id === mark.id)!.quad!;
-    const rects = digitRects(now, { x: 0, y: 0, w: 1, h: 1 });
+    const digits = placeDigits(now, { x: 0, y: 0, w: 1, h: 1 });
     const [dye, ink] = [hexToRgb(PALETTE[mark.color]), mark.color === "yellow" ? [20, 18, 26] : [250, 250, 250]];
-    for (let j = 0; j < 160; j++) for (let i = 0; i < 160; i++) {
-      const [u, v] = [0.14 + (0.72 * (i + 0.5)) / 160, 0.24 + (0.52 * (j + 0.5)) / 160];
+    for (let j = 0; j < 200; j++) for (let i = 0; i < 200; i++) {
+      const [u, v] = [0.1 + (0.8 * (i + 0.5)) / 200, 0.16 + (0.68 * (j + 0.5)) / 200];
       const x = Math.floor((tl.x * (1 - u) + tr.x * u) * (1 - v) + (bl.x * (1 - u) + br.x * u) * v);
       const y = Math.floor((tl.y * (1 - u) + tr.y * u) * (1 - v) + (bl.y * (1 - u) + br.y * u) * v);
-      const color = rects.some((r) => u >= r.x && u < r.x + r.w && v >= r.y && v < r.y + r.h) ? ink : dye;
+      const color = digits.some((d) => inkAt(d, u, v)) ? ink : dye;
       out.data.set(color, (y * out.width + x) * 4);
     }
   }

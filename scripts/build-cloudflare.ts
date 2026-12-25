@@ -4,11 +4,9 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, readFile } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_DIR as READY_PAGES } from "@opennextjs/cloudflare/overrides/incremental-cache/static-assets-incremental-cache";
-import type { GarmentRef } from "@/core/domain";
-import { flatPictureName, garmentInput } from "@/server/garments";
 import { APP_FILES } from "../cloudflare/app-files";
 
 const secretFiles = readdirSync(".").filter((name) => (name.startsWith(".env") && name !== ".env.example") || name.startsWith(".dev.vars"));
@@ -32,16 +30,5 @@ if (!existsSync(path.join(".open-next", "assets"))) throw new Error("The build m
 await cp(path.join(".open-next", "cache"), path.join(".open-next", "assets", READY_PAGES), { recursive: true });
 
 const files = path.join(".open-next", "assets", APP_FILES);
-for (const folder of ["people", "garments", "replay"]) await cp(path.join("assets", folder), path.join(files, folder), { recursive: true });
-
-// Cloudflare cannot write PNGs. Their hash also names the saved try-ons, so these are made here, exactly as the app makes them.
-const flat: { garment: GarmentRef; personId?: string }[] = [
-  // p1 wore the flat version of the blocks shirt. See FLAT_SHIRT_PEOPLE in src/server/garments.ts.
-  { garment: { kind: "test-shirt", id: "blocks" }, personId: "p1" },
-  { garment: { kind: "test-shirt", id: "grid" } },
-  { garment: { kind: "test-shirt", id: "stripes" } },
-  { garment: { kind: "control", id: "plain" } },
-];
-await mkdir(path.join(files, "garments"), { recursive: true });
-for (const { garment, personId } of flat) await writeFile(path.join(files, "garments", `${flatPictureName(garment)}.png`), (await garmentInput(garment, personId)).bytes);
+for (const folder of ["people", "plates", "garments", "replay"]) await cp(path.join("assets", folder), path.join(files, folder), { recursive: true });
 console.log("Ready in .open-next. No environment values inside.");

@@ -20,3 +20,4 @@ AGENTS.md
 CLAUDE.md
 .data-e2e/
 __pycache__/
+.playwright-mcp/

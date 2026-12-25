@@ -9,8 +9,8 @@ import { readProduct } from "@/core/product/read-product";
 import { createDesign } from "@/core/shirt/design";
 import { NECK } from "@/core/shirt/shapes";
 import { CALM, type Harmless } from "@/sim/changes";
-import { MANNEQUINS, type Mannequin } from "@/sim/people";
-import { renderGarmentTryOn, renderPerson, renderShirtTryOn } from "@/sim/render";
+import { MANNEQUINS, type Mannequin } from "../drawn/people";
+import { renderGarmentTryOn, renderPerson, renderShirtTryOn } from "../drawn/render";
 
 const design = createDesign("blocks");
 const SCALE = 0.5;

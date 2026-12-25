@@ -1,6 +1,6 @@
 import { colorDistance, hexToRgb, rgbToOklab, type Rgb } from "../../src/core/image/color";
 import { BODY, CANVAS, COLOR_KEYS, COLOR_LAB, FABRIC, HEM_BAND, PALETTE, type InkColor, type Mark, type ShirtDesign } from "../../src/core/shirt/design";
-import { digitRects } from "../../src/core/shirt/digits";
+import { placeDigits } from "../../src/core/shirt/digits";
 import { shirtShapes, shapesToRaster } from "../../src/core/shirt/shapes";
 import type { HeldOutCase } from "./generate";
 
@@ -176,7 +176,7 @@ export function print(d: ShirtDesign, edits: Edit[], index: number, random: () =
       ...(defect ? { damage: defect } : {}),
     };
     if (!extra) patches.push(p);
-    const digits = digitRects(extra ? 0 : defect === "garble" ? 88 : source.number, { x: -side/2, y: -side/2, w: side, h: side });
+    const digits = placeDigits(extra ? 0 : defect === "garble" ? 88 : source.number, { x: -side/2, y: -side/2, w: side, h: side });
     const mirror = edits.includes("mirror");
     for (let j = Math.floor(p.y - pitch * .53); j <= p.y + pitch * .53; j++) {
       if (j >= Math.round(band)) break;
@@ -196,12 +196,16 @@ export function print(d: ShirtDesign, edits: Edit[], index: number, random: () =
       const line = j * W;
       texture.fill(fill, line + Math.round(cx + l * sx), line + Math.round(cx + r * sx));
       if (defect === "melt") continue;
-      for (const rect of digits) {
-        if (v < rect.y || v >= rect.y + rect.h) continue;
-        const dx = mirror ? -rect.x - rect.w : rect.x;
+      for (const { contours } of digits) {
+        // Where this row of the texture crosses the outlines, ink starts and stops.
         const glitch = defect === "garble" ? side * .14 * Math.sin(.34 * v) : 0;
-        const start = cx + (dx + glitch) * sx;
-        texture.fill(digit, line + Math.round(start), line + Math.round(start + rect.w * sx));
+        const crossings = contours.flatMap(o => o.flatMap(([ax, ay], i) => {
+          const [bx, by] = o[(i + 1) % o.length]!;
+          return ay > v !== by > v ? [ax + ((v - ay) / (by - ay)) * (bx - ax)] : [];
+        })).map(u => (mirror ? -u : u) + glitch).sort((m, n) => m - n);
+        for (let k = 0; k + 1 < crossings.length; k += 2) {
+          texture.fill(digit, line + Math.round(cx + crossings[k]! * sx), line + Math.round(cx + crossings[k + 1]! * sx));
+        }
       }
     }
   };

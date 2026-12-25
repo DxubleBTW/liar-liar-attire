@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { AuditSchema, isDone, type Audit, type ContentHash, type GarmentRef, type Mode, type Override, type Reading, type Run, type RunState } from "@/core/domain";
 import { shirtRun } from "@/core/audit";
 import { THRESHOLDS_VERSION } from "@/core/detector/thresholds";
-import { createDesign, SHIRT_VERSION, type DesignId } from "@/core/shirt/design";
+import { createDesign, type DesignId, type ShirtVersion } from "@/core/shirt/design";
 import type { CreditPurpose, TryOnProgress, TryOnProvider } from "./contracts";
 import { garmentInput, titleOf } from "./garments";
 import { imagesInLedger } from "./ledger";
@@ -32,6 +32,8 @@ export interface NewAudit {
   productIds: readonly string[];
   personIds: readonly string[];
   designId?: DesignId;
+  /** Which edition of the test shirt was sent. Old saved try-ons are read with the edition they wore. */
+  shirtVersion?: ShirtVersion;
   /** Tries per product and person. More than one shows whether the engine agrees with itself. */
   repeats?: number;
   /** Adds the plain white shirt for each person. */
@@ -124,7 +126,7 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
     const shirt = await shirtPicture(audit, run.personId);
     let reading: Reading;
     try {
-      reading = await measure(run.garment, outcome.bytes, photo.bytes, shirt);
+      reading = await measure(run.garment, outcome.bytes, photo.bytes, shirt, audit.shirt.version);
     } catch (error) {
       // One picture that will not open must not stop the rest of the check. The original bytes stay in the store.
       console.error(`Could not measure run ${run.id} of audit ${audit.id}`, error);
@@ -137,8 +139,8 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
     try {
       const photo = await photos.photo(run.personId);
       if (!photo) return setRun(audit.id, run.id, { status: "failed", finishedAt: startedAt, failure: noPhoto });
-      const garmentImage = await garmentInput(run.garment, run.personId);
-      const request: RoundedRequest = { personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment, run.personId), purpose, ...(round === undefined ? {} : { round }) };
+      const garmentImage = await garmentInput(run.garment, audit.shirt.version);
+      const request: RoundedRequest = { personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage, title: titleOf(run.garment, audit.shirt.version), purpose, ...(round === undefined ? {} : { round }) };
       const progress = await engine.start(request);
       return await record(audit, run, startedAt, progress);
     } catch (error) {
@@ -190,10 +192,10 @@ export function createEngine({ store, photos, provider, purpose = "demo", now = 
 
   return {
     async create(input) {
-      const design = createDesign(input.designId ?? "blocks");
+      const design = createDesign(input.designId ?? "blocks", undefined, input.shirtVersion);
       const audit: Audit = AuditSchema.parse({
         schema: 1, id: input.id ?? `audit-${randomBytes(9).toString("hex")}`, name: input.name, createdAt: now().toISOString(), mode: input.mode, ...(input.scenario ? { scenario: input.scenario } : {}),
-        shirt: { id: design.id, version: SHIRT_VERSION, seed: design.seed }, thresholdsVersion: THRESHOLDS_VERSION,
+        shirt: { id: design.id, version: design.version, seed: design.seed }, thresholdsVersion: THRESHOLDS_VERSION,
         productIds: [...input.productIds], personIds: [...input.personIds], runs: newRuns(input), overrides: {}, baselineId: input.baselineId ?? null,
       });
       await store.records.write(COLLECTION, audit.id, audit);

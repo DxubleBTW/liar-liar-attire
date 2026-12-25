@@ -3,8 +3,8 @@ import { getProduct, PRODUCTS, productRaster, productShapes, productSvg } from "
 import { rgbToOklab, toOklch } from "@/core/image/color";
 import { createRaster, type Raster } from "@/core/image/raster";
 import { OUTLINE, shapesToRaster } from "@/core/shirt/shapes";
-import { MANNEQUINS } from "@/sim/people";
-import { renderGarmentTryOn } from "@/sim/render";
+import { MANNEQUINS } from "../drawn/people";
+import { renderGarmentTryOn } from "../drawn/render";
 
 const SCALE = 0.5;
 const outline = shapesToRaster([{ kind: "path", points: OUTLINE, fill: "#000000", role: "fabric" }], SCALE);

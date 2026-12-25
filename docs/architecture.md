@@ -9,16 +9,17 @@ Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit pu
 | `src/app` | Next.js pages, plus the HTTP routes in `src/app/api`. Each route file sets `runtime = "nodejs"` and calls a handler in `src/server/routes`. |
 | `src/server` | Everything that touches the disk or the network. `app.ts` builds the store, engine, live try-ons and limits. `app-instance.ts` keeps one app per process. `engine.ts` runs audits. `ledger.ts` guards paid credits. `live-tries.ts` runs one shopper try-on. `providers/` holds the three try-on sources. `store/` holds the file store, the memory store and the SQL store. `platform.ts` lets a host bring its own store, JPEG code and files. `images/prepare.ts` is the only way outside image bytes get in. `net/safe-fetch.ts` downloads result pictures. `clothsy/contract.ts` describes the Clothsy API. |
 | `src/core` | Pure logic with no disk or network. `domain.ts` holds every schema. `detector/` reads the test shirt. `product/` reads a product, using the test shirt on the same person as a ruler. `shirt/` defines the test-shirt designs. `verdict.ts` turns findings into a verdict. `audit.ts` builds the product-by-person matrix, compares two audits and builds export rows. |
-| `src/sim` | The known-lie simulator. It draws mannequins wearing a garment, with or without lies we inject. |
-| `src/catalog` | Halfmoon Supply, a made-up shop with six garments drawn from code. |
+| `src/sim` | The known-lie simulator. It prints a garment onto one of five photos of a plain T-shirt, with the folds and light of that photo, with or without lies we inject. |
+| `src/catalog` | Halfmoon Supply, a made-up shop with six products. Their prints are drawn by code. |
 | `src/sample` | The three audits that ship with the app, and the scenario behind the simulated ones. `sample-first` and `sample-update` are simulated. `clothsy-real` holds the real results from `assets/replay`, read by today's checker. `npm run build:sample` makes all three, and their pictures are in `public/sample`. |
 | `src/shared/api.ts` | Request and reply schemas that pages and server both import. |
 | `cloudflare` | The public site: a small Worker in front of one Durable Object that runs the app. See `deploy-cloudflare.md`. |
-| `src/ui` | React components, including `TryOnGate` (`try-on-gate.tsx`) for shops. |
+| `src/ui` | React components, including `TryOnGate` (`try-on-gate.tsx`) for shops. `film/` is the first page: its words, the scroll steps and the 3D stage, which loads after the words. A computer without a graphics chip gets the pictures in `public/home/stills`, made by `npm run build:stills`. |
 | `src/cli`, `scripts` | Command-line tools. Each `scripts/*.ts` file is an entry point that calls `src/cli`. The paid tools are `first-live-test` and `live-check`. `save-replay` copies a live audit into the replay pack. `check:audit` is a check for a shop's CI. |
-| `eval` | Offline scoring of the detector on simulated pictures from separately written generators. Summaries are in `eval/results`. These numbers describe our checker on simulated pictures. The first real Clothsy pictures are described in the README. |
+| `eval` | Offline scoring of the detector on simulated pictures from separately written generators. Summaries are in `eval/results`. These numbers describe our checker on simulated pictures. The real Clothsy pictures are described in `real-try-ons.md`. |
 | `tests` | Vitest tests. `tests/support/clothsy-simulator.ts` is a local stand-in for the Clothsy API, used only by tests. |
 | `assets/people` | Five test photos, `p1` to `p5`. `sources.json` records the source and SHA-256 of each photo. |
+| `assets/plates`, `assets/base` | The photos our simulator dresses. `assets/base/sources.json` records where the blank shirts come from. `scripts/plates/make.py` turns each one into a "plate": for every pixel of the shirt, which point of the flat garment sits there and how much light falls on it. |
 | `assets/garments` | The pictures of the products and the test shirt that we send to a try-on engine. `npm run build:garments` draws them from the same shapes the checker compares with, and adds folds and shade. A changed file has a new hash, so its try-ons are bought again. |
 
 ## How one check runs
@@ -39,7 +40,7 @@ flowchart TD
   B --> C["audit-view.tsx: POST /api/audits/[id]/advance"]
   N["cli/live-check.ts, after a typed yes"] --> D
   C -->|simulated or replay| D["engine.advance(): provider picked by audit.mode"]
-  D --> E["providers/simulated.ts: draws a mannequin, free"]
+  D --> E["providers/simulated.ts: prints onto a sample photo, free"]
   D --> F["providers/replay.ts: reads assets/replay, free"]
   D --> G["providers/live.ts: ledger first, then Clothsy"]
   E --> H["store.blobs.put(): bytes kept unchanged"]
@@ -57,14 +58,14 @@ flowchart TD
 
 Each audit has one `mode` (`MODES` in `core/domain.ts`). Every finished run records a `source` with its mode.
 
-- **Simulated.** `providers/simulated.ts` draws a drawn mannequin wearing the garment, with the lies that `sample/scenario.ts` asks for. It ignores the person photo bytes, never calls Clothsy and costs nothing. Its latency is our drawing time. Both sample audits are simulated.
+- **Simulated.** `providers/simulated.ts` prints the garment onto the sample photo, with the lies that `sample/scenario.ts` asks for. It never calls Clothsy and costs nothing. Its latency is our drawing time. Both sample audits are simulated.
 - **Replay.** `providers/replay.ts` plays back real Clothsy results that `save-replay` copied into `assets/replay`. It never calls Clothsy and costs nothing. Each run keeps the original `tryOnId`, `capturedAt` and latency. `App.replay.summary()` (from `summary()` in `replay-pack.ts`) lists the products and people with intact saved files. A person counts only when the pack holds their `blocks` test shirt. When the summary is not null, the new-check page offers "Saved Clothsy results" and starts a replay audit. A broken index logs one warning and the page shows only the pretend engines. The same pack feeds the shipped audit `clothsy-real`.
 - **Live.** `providers/live.ts` calls Clothsy through the `clothsy-ai` SDK. Every paid call needs a ledger reservation first. See `credits.md`.
 
 How they are kept apart:
 
 - `createApp()` in `app.ts` picks the provider from `audit.mode`. For live audits it returns null, so the web engine has no paid provider for audits.
-- `POST /api/audits` accepts `mode: "simulated"` with drawn mannequins only, or `mode: "replay"` with only the products, people and number of tries the replay pack holds and no plain shirt (`NewAuditSchema`). It never accepts `live`.
+- `POST /api/audits` accepts `mode: "simulated"` with the sample people only, or `mode: "replay"` with only the products, people and number of tries the replay pack holds and no plain shirt (`NewAuditSchema`). It never accepts `live`.
 - `POST /api/audits/[id]/advance` returns a live audit unchanged. Live audits are created and advanced by `live-check`, which shows the cost and waits for a typed "yes".
 - Shopper try-ons (`POST /api/live`) get a live provider only when `LIVE_TRYON_ENABLED` is exactly `yes`, `CLOTHSY_API_KEY` is set and `LIVE_CREDIT_BUDGET` is a whole number. Otherwise the route answers 503.
 - The gate labels simulated pictures "Simulated try-on" and everything else "AI-generated try-on". Exports write the mode out in full (`core/export.ts`), and `check:audit` prints a note on simulated audits.

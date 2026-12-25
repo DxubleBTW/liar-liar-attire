@@ -183,7 +183,7 @@ export const AuditSchema = z.object({
   /** Which made-up engine a simulated audit used. Absent on real ones. */
   scenario: z.enum(["first", "update"]).optional(),
   /** Test-shirt design id, with version and seed, so the audit can be repeated exactly. */
-  shirt: z.object({ id: z.string(), version: z.string(), seed: z.number().int() }),
+  shirt: z.object({ id: z.string(), version: z.enum(["1", "2"]), seed: z.number().int() }),
   thresholdsVersion: z.string(),
   productIds: z.array(z.string()).max(24),
   personIds: z.array(z.string()).min(1).max(12),

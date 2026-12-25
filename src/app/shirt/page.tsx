@@ -1,88 +1,68 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { createDesign, SHIRT_VERSION, type DesignId } from "@/core/shirt/design";
 import designs from "@/sample/data/designs.json";
-import { Drawing } from "@/ui/drawing";
+import { BlurTest } from "@/ui/blur-test";
+import { Flat } from "@/ui/garment";
+import { ShirtPlay } from "@/ui/shirt-play";
+import { SPOTS } from "@/ui/shirt-spots";
+import { Title } from "@/ui/title";
 
-export const metadata: Metadata = { title: "The test shirt", description: "A shirt covered in answers. Four designs you can download and use." };
+export const metadata: Metadata = { title: "The test shirt", description: "A shirt we know by heart. Four designs you can download and use." };
 
-const KINDS: readonly { id: DesignId; text: string }[] = [
-  { id: "blocks", text: "28 big numbered squares in six colors. No two rows match, not even in a mirror, so we can tell a moved square from a missing one." },
-  { id: "grid", text: "60 small squares. Finer detail, but the numbers are the first thing a soft picture loses." },
+const OTHERS: readonly { id: DesignId; text: string }[] = [
+  { id: "grid", text: "60 small squares. Finer detail, but small numbers are the first thing a soft picture loses." },
   { id: "stripes", text: "13 stripes of known height. A good ruler for length and a poor one for everything else." },
   { id: "plain", text: "Nothing on it, on purpose. If the engine prints something here, it made that up." },
 ];
 const RANKED = ["blocks", "grid", "stripes"] as const;
-const NAME = Object.fromEntries(KINDS.map((k) => [k.id, createDesign(k.id).name]));
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
+const name = (id: DesignId): string => createDesign(id).name;
+const scoreOf = (level: (typeof designs.levels)[number], id: string) => level.scores.find((s) => s.designId === id)!;
+const alarms = (id: string): number => designs.levels.reduce((n, level) => n + scoreOf(level, id).falseAlarms, 0);
+const TRIED = designs.people * designs.levels.length;
+
+const Downloads = ({ id }: { id: DesignId }) => (
+  <p className="flex flex-wrap gap-x-5">
+    <a className="inline-flex min-h-11 items-center font-semibold underline" href={`/api/shirt?design=${id}&format=svg&download=1`} download>Picture (SVG)<span className="sr-only"> of the {name(id)} shirt</span></a>
+    <a className="inline-flex min-h-11 items-center font-semibold underline" href={`/api/shirt?design=${id}&format=json&download=1`} download>Answers (JSON)<span className="sr-only"> for the {name(id)} shirt</span></a>
+  </p>
+);
 
 export default function ShirtPage() {
   return (
     <>
-      <div className="wrap grid items-end gap-10 pt-12 lg:grid-cols-[1.2fr_1fr]">
-        <div>
-          <h1 className="text-[clamp(2.4rem,6vw,5rem)]">A shirt covered in answers</h1>
-          <p className="mt-5 max-w-[58ch] text-lg">With a normal product you can only ask whether a preview looks right. With this shirt we know. Every square has a number, a color and a place, all computed from a version and a seed, so anyone can print the same shirt again.</p>
-          <p className="mt-3 text-soft">Shirt version {SHIRT_VERSION}, seed {createDesign("blocks").seed}.</p>
-        </div>
-      </div>
+      <ShirtPlay spots={SPOTS}>
+        <Title fib="A shirt we snow by heart" className="max-w-[9ch]">A shirt we know by heart</Title>
+        <p className="mt-5 max-w-[44ch] text-lg">Six colors, 28 numbers. No two rows match, not even in a mirror, so a swapped square never looks right.</p>
+      </ShirtPlay>
 
-      <ul className="wrap mt-14 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-        {KINDS.map(({ id, text }) => (
-          <li key={id} className="flex flex-col">
-            <div className="aspect-[13/14] bg-studio/60 p-4"><Drawing garment={id} title={`${NAME[id]} test shirt, laid flat`} /></div>
-            <h2 className="mt-4 text-2xl">{NAME[id]}</h2>
-            <p className="mt-2 grow text-soft">{text}</p>
-            <p className="mt-2 flex gap-5">
-              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=svg&download=1`} download>Picture (SVG)<span className="sr-only"> of the {NAME[id]} shirt</span></a>
-              <a className="inline-flex min-h-11 items-center underline" href={`/api/shirt?design=${id}&format=json&download=1`} download>Answers (JSON)<span className="sr-only"> for the {NAME[id]} shirt</span></a>
-            </p>
-          </li>
-        ))}
-      </ul>
-
-      <section className="mt-24 bg-sheet py-20" aria-labelledby="tougher">
-        <div className="wrap">
-          <h2 id="tougher" className="max-w-[20ch] text-[clamp(2rem,4vw,3.4rem)]">Big blocks survive a bad picture best</h2>
-          <p className="mt-5 max-w-[62ch] text-lg">Try-on engines soften detail. So we softened honest pictures on purpose and counted how many of our eight checks each design could still answer, on {designs.people} drawn people. Big blocks led every round.</p>
-          <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_1.15fr]">
-            <ul className="grid grid-cols-3 content-start gap-2">
-              {RANKED.map((id) => (
-                <li key={id}>
-                  <Image src={`/sample/design-${id}.jpg`} alt={`Simulated soft picture of the ${NAME[id]} shirt on Mannequin 2`} width={768} height={1152} sizes="(min-width: 1024px) 15vw, 30vw" className="aspect-[3/5] w-full object-cover object-[50%_38%]" />
-                  <p className="mt-2 font-semibold leading-tight">{NAME[id]}</p>
-                </li>
-              ))}
-              <li className="col-span-3 text-sm text-soft">Simulated try-ons at the setting we call soft. No fibs in these.</li>
-            </ul>
-            <div>
-              <table className="w-full text-left tabular-nums">
-                <caption className="mb-3 text-left font-semibold">Checks we could still answer</caption>
-                <thead><tr className="border-b-2 border-ink"><th scope="col" className="py-2 font-semibold">Picture</th>{RANKED.map((id) => <th key={id} scope="col" className="py-2 pl-3 font-semibold">{NAME[id]}</th>)}</tr></thead>
-                <tbody>
-                  {designs.levels.map((level) => (
-                    <tr key={level.name} className="border-b border-line">
-                      <th scope="row" className="py-3 pr-2 font-normal">{level.name}</th>
-                      {RANKED.map((id) => {
-                        const s = level.scores.find((x) => x.designId === id)!;
-                        return (
-                          <td key={id} className="py-3 pl-3">
-                            <span className={id === level.best ? "font-bold" : ""}>{pct(s.checksAnswered)}</span>
-                            <span aria-hidden="true" className="mt-1 block h-2 rounded-full bg-[#e7e2d6]"><span className={`block h-2 rounded-full ${id === level.best ? "bg-ink" : "bg-[#8d8798]"}`} style={{ width: pct(s.checksAnswered) }} /></span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-5 max-w-[58ch]">Stripes also cried wolf on soft pictures: {designs.levels[2]!.scores.find((s) => s.designId === "stripes")!.falseAlarms} false alarms in {designs.people} at soft and {designs.levels[3]!.scores.find((s) => s.designId === "stripes")!.falseAlarms} in {designs.people} at very soft. The two square designs raised none.</p>
-              <p className="mt-3 max-w-[58ch] text-soft">All of this is simulated. The first real test puts the same three designs through Clothsy on two people, and the winner there is the one we use.</p>
-            </div>
-          </div>
-          <Link href="/audits/sample-update/shirt/m4" className="btn mt-12">See the shirt catch a fib</Link>
+      <section className="wrap mt-20 lg:mt-28" aria-labelledby="tougher">
+        <div className="grid items-end gap-x-14 gap-y-4 lg:grid-cols-2">
+          <h2 id="tougher" className="heading max-w-[18ch]">Big blocks last longest in a blurry picture</h2>
+          <p className="max-w-[62ch] text-lg">Try-on engines lose small details. So we blurred honest pictures on purpose, on {designs.people} people, and counted how many of our eight checks each shirt could still answer.</p>
         </div>
+        <div className="mt-8"><BlurTest designs={RANKED.map((id) => ({ id, name: name(id) }))} levels={designs.levels.map((l) => ({ name: l.name, shares: RANKED.map((id) => scoreOf(l, id).checksAnswered) }))} /></div>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-14 gap-y-6">
+        <p className="max-w-[66ch]">A checker can also cry wolf. In these {TRIED} honest pictures per shirt, the stripes raised {alarms("stripes")} false alarms, the fine grid {alarms("grid")} and the big blocks {alarms("blocks")}. <span className="text-soft">All of this is simulated. Real engines may rank the shirts differently.</span></p>
+        <Link href="/audits/sample-update/shirt/m4" className="btn">See the shirt catch a fib</Link>
+        </div>
+      </section>
+
+      <section className="wrap mt-24 lg:mt-32" aria-labelledby="others">
+        <div className="grid items-end gap-x-14 gap-y-4 lg:grid-cols-2">
+          <h2 id="others" className="heading">Take a shirt with you</h2>
+          <p className="max-w-[62ch] text-lg">The picture goes to the try-on engine. The answers say what belongs where. Version {SHIRT_VERSION}, seed {createDesign("blocks").seed}: the same two numbers always give the same shirt.</p>
+        </div>
+        <ul className="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-8 lg:grid-cols-4">
+          {[{ id: "blocks" as const, text: "28 squares, the one we use. Large enough to survive a soft picture." }, ...OTHERS].map(({ id, text }) => (
+            <li key={id} className="rise flex flex-col">
+              <Flat garment={`test-shirt-${id}`} alt={`${name(id)} test shirt, laid flat`} sizes="(min-width: 64rem) 320px, 46vw" />
+              <h3 className="mt-4 text-xl">{name(id)}</h3>
+              <p className="mt-1 grow">{text}</p>
+              <Downloads id={id} />
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   );

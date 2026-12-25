@@ -10,7 +10,7 @@ export interface TryOnGateProps {
   audit: string;
   product: string;
   person: string;
-  /** Describes the picture for people who cannot see it, such as "Harbor Stripe Tee on Mannequin 2". */
+  /** Describes the picture for people who cannot see it, such as "Harbor Stripe Tee on a model". */
   describe: string;
   /** Your normal product photo. It shows first and stays whenever we cannot vouch for the preview. */
   children: ReactNode;
@@ -47,9 +47,9 @@ export function TryOnGate({ audit, product, person, describe, children, onAnswer
         <>
           {/* A plain img: this component is meant to be copied into shops that do not run Next.js. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} alt={`${reply!.label}: ${describe}`} onError={() => setBroken(image)} className="h-full w-full object-cover object-[50%_38%]" />
+          <img src={image} alt={`${reply!.label}: ${describe}`} onError={() => setBroken(image)} className="h-full w-full object-cover object-[50%_20%]" />
           <span className="stamp absolute left-3 top-3">{reply!.label}</span>
-          {reply!.caption ? <p className="absolute inset-x-3 bottom-3 bg-warn-wash px-3 py-2 font-medium text-warn-ink">{reply!.caption}</p> : null}
+          {reply!.caption ? <p className="absolute inset-x-3 bottom-3 rounded-[9px] bg-night/85 px-3 py-2 font-medium">{reply!.caption}</p> : null}
         </>
       ) : children}
     </div>

@@ -34,12 +34,12 @@ const product = (id: string): GarmentRef => ({ kind: "product", id });
 /** Two people and two products, two tries each, listed out of catalog and people order on purpose. */
 const FULL: readonly Saved[] = [
   { personId: "p1", garment: shirt, repeat: 1, capturedAt: "2026-12-21T15:30:00.000Z" },
-  { personId: "m1", garment: shirt, repeat: 1, capturedAt: "2026-12-20T09:00:00.000Z" },
-  ...["p1", "m1"].flatMap((personId) =>
+  { personId: "p2", garment: shirt, repeat: 1, capturedAt: "2026-12-20T09:00:00.000Z" },
+  ...["p1", "p2"].flatMap((personId) =>
     ["orchard-check-top", "halfmoon-logo-tee"].flatMap((id) => [1, 2].map((repeat) => ({ personId, garment: product(id), repeat, capturedAt: "2026-12-20T10:00:00.000Z" }))),
   ),
-  // Mannequin 2 has a product but no test shirt, so neither counts, and its earlier date is not part of the range.
-  { personId: "m2", garment: product("fern-print-top"), repeat: 1, capturedAt: "2026-12-19T08:00:00.000Z" },
+  // Person C has a product but no test shirt, so neither counts, and its earlier date is not part of the range.
+  { personId: "p3", garment: product("fern-print-top"), repeat: 1, capturedAt: "2026-12-19T08:00:00.000Z" },
 ];
 
 const photos = createPhotoSource({ uploads: null });
@@ -58,8 +58,8 @@ async function jpeg(shade: number): Promise<Uint8Array> {
 async function keyOf(saved: Saved): Promise<string> {
   const person = await photos.photo(saved.personId);
   if (!person) throw new Error(`No photo for ${saved.personId}`);
-  const garmentImage = await garmentInput(saved.garment, saved.personId);
-  return requestKey({ personId: saved.personId, garment: saved.garment, repeat: saved.repeat, person, garmentImage, title: titleOf(saved.garment, saved.personId), purpose: "demo" });
+  const garmentImage = await garmentInput(saved.garment);
+  return requestKey({ personId: saved.personId, garment: saved.garment, repeat: saved.repeat, person, garmentImage, title: titleOf(saved.garment), purpose: "demo" });
 }
 
 async function tempFolder(): Promise<string> {
@@ -76,7 +76,7 @@ async function writePack(saved: readonly Saved[]): Promise<{ folder: string; ent
     const bytes = await jpeg(30 + i * 9);
     const file = replayFileName(sha256Hex(bytes), "image/jpeg");
     await writeFile(path.join(folder, file), bytes);
-    entries.push({ requestKey: await keyOf(s), tryOnId: `tryon_saved_${i + 1}`, capturedAt: s.capturedAt, latencyMs: 7_000 + i, mime: "image/jpeg", file, garment: s.garment, personId: s.personId, repeat: s.repeat });
+    entries.push({ requestKey: await keyOf(s), tryOnId: `tryon_saved_${i + 1}`, capturedAt: s.capturedAt, latencyMs: 7_000 + i, mime: "image/jpeg", file, garment: s.garment, personId: s.personId, repeat: s.repeat, shirtVersion: "2" });
   }
   await writeFile(path.join(folder, REPLAY_INDEX_FILE), JSON.stringify({ version: 1, entries }));
   return { folder, entries };
@@ -94,7 +94,7 @@ const REPLAY_AUDIT = {
   name: "Saved results",
   mode: "replay",
   productIds: ["halfmoon-logo-tee", "orchard-check-top"],
-  personIds: ["m1", "p1"],
+  personIds: ["p2", "p1"],
   repeats: 2,
   control: false,
 } as const;
@@ -115,7 +115,8 @@ describe("the replay summary", () => {
     const { folder } = await writePack(FULL);
     expect(await appWith(folder).replay.summary()).toEqual({
       productIds: ["halfmoon-logo-tee", "orchard-check-top"],
-      personIds: ["m1", "p1"],
+      personIds: ["p1", "p2"],
+      shirtVersion: "2",
       repeats: 2,
       from: "2026-12-20T09:00:00.000Z",
       to: "2026-12-21T15:30:00.000Z",
@@ -130,7 +131,8 @@ describe("the replay summary", () => {
     await unlink(path.join(folder, p1Shirt.file));
     expect(await appWith(folder).replay.summary()).toEqual({
       productIds: ["halfmoon-logo-tee", "orchard-check-top"],
-      personIds: ["m1"],
+      personIds: ["p2"],
+      shirtVersion: "2",
       repeats: 2,
       from: "2026-12-20T09:00:00.000Z",
       to: "2026-12-20T10:00:00.000Z",
@@ -221,7 +223,7 @@ describe("replay audits", () => {
     expect(live.status).toBe(400);
     const simulated = await createAudit(app)(post("/api/audits", { name: "Pretend", mode: "simulated", scenario: "first", productIds: ["halfmoon-logo-tee"], personIds: ["p1"] }));
     expect(simulated.status).toBe(400);
-    expect(ApiErrorSchema.parse(await simulated.json()).error.message).toBe("Audits started here can use the drawn mannequins only, each one once.");
+    expect(ApiErrorSchema.parse(await simulated.json()).error.message).toBe("A simulated check can use the people in the sample set only, each one once.");
     expect(await app.store.records.list("audits")).toEqual([]);
   });
 });

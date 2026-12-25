@@ -4,18 +4,18 @@
  */
 import { hexToRgb } from "../image/color";
 import { createRaster, type Raster } from "../image/raster";
-import { BODY, CANVAS, FABRIC, HEM_BAND, NEUTRAL_STRIP, PALETTE, type InkColor, type Rect, type ShirtDesign } from "./design";
-import { digitRects } from "./digits";
+import { BODY, CANVAS, CORNER, FABRIC, HEM_BAND, PALETTE, type InkColor, type Rect, type ShirtDesign } from "./design";
+import { placeBlockDigits, placeDigits } from "./digits";
 
 export type Shape =
-  | { kind: "rect"; rect: Rect; fill: string; markId?: string; role: ShapeRole }
-  | { kind: "path"; points: readonly (readonly [number, number])[]; fill: string; role: ShapeRole };
-export type ShapeRole = "fabric" | "seam" | "mark" | "numeral" | "band" | "neutral" | "tick";
+  | { kind: "rect"; rect: Rect; round?: number; fill: string; markId?: string; role: ShapeRole }
+  | { kind: "path"; points: readonly P[]; holes?: readonly (readonly P[])[]; fill: string; markId?: string; role: ShapeRole };
+export type ShapeRole = "fabric" | "seam" | "collar" | "mark" | "numeral" | "band";
+type P = readonly [number, number];
 
 /** What to print in one square. Lets the simulator print a wrong shirt from the same code. */
 export interface PrintedMark { id: string; number: number; color: InkColor | null; fill?: string; rect: Rect }
 
-export const NEUTRALS = ["#c9c8c5", "#8d8c8a", "#4c4b4c"] as const;
 const SEAM = "#e2dfd6";
 
 export const printedMarks = (design: ShirtDesign): PrintedMark[] =>
@@ -29,35 +29,23 @@ export function shirtShapes(design: ShirtDesign, marks: readonly PrintedMark[] =
   if (design.id === "plain") return shapes;
 
   shapes.push({ kind: "rect", rect: { x: BODY.left, y: HEM_BAND.top, w: BODY.right - BODY.left, h: HEM_BAND.bottom - HEM_BAND.top }, fill: PALETTE.ink, role: "band" });
-  NEUTRALS.forEach((fill, i) => {
-    shapes.push({ kind: "rect", rect: { x: BODY.center - 150 + i * 105, y: NEUTRAL_STRIP.top, w: 90, h: NEUTRAL_STRIP.bottom - NEUTRAL_STRIP.top }, fill, role: "neutral" });
-  });
   shapes.push(...sleeveBands());
 
-  if (design.cols > 1) {
-    const top = design.originY - design.pitchY / 2;
-    const steps = design.rows * 2;
-    for (let i = 0; i <= steps; i++) {
-      const long = i % 2 === 0;
-      const w = long ? 34 : 18;
-      const y = top + (i * design.pitchY) / 2 - 3;
-      shapes.push({ kind: "rect", rect: { x: BODY.left + 6, y, w, h: 6 }, fill: PALETTE.ink, role: "tick" });
-      shapes.push({ kind: "rect", rect: { x: BODY.right - 6 - w, y, w, h: 6 }, fill: PALETTE.ink, role: "tick" });
-    }
-  }
+  const old = design.version === "1";
   for (const mark of marks) {
     if (!mark.color) continue;
-    shapes.push({ kind: "rect", rect: mark.rect, fill: mark.fill ?? PALETTE[mark.color], markId: mark.id, role: "mark" });
-    if (design.cols > 1) {
-      const fill = mark.color === "yellow" ? PALETTE.ink : FABRIC;
-      for (const rect of digitRects(mark.number, mark.rect)) shapes.push({ kind: "rect", rect, fill, markId: mark.id, role: "numeral" });
+    shapes.push({ kind: "rect", rect: mark.rect, ...(old || design.cols === 1 ? {} : { round: (CORNER * mark.rect.h) / 100 }), fill: mark.fill ?? PALETTE[mark.color], markId: mark.id, role: "mark" });
+    if (design.cols === 1) continue;
+    const fill = mark.color === "yellow" ? PALETTE.ink : FABRIC;
+    for (const { contours } of (old ? placeBlockDigits : placeDigits)(mark.number, mark.rect)) {
+      if (old) shapes.push(...contours.map((points): Shape => ({ kind: "path", points, fill, markId: mark.id, role: "numeral" })));
+      else shapes.push({ kind: "path", points: contours[0]!, holes: contours.slice(1), fill, markId: mark.id, role: "numeral" });
     }
   }
   return shapes;
 }
 
 // ------------------------------------------------------------------ outline
-type P = readonly [number, number];
 const curve = (a: P, control: P, b: P, steps = 14): P[] =>
   Array.from({ length: steps }, (_, i) => {
     const t = (i + 1) / steps;
@@ -102,36 +90,56 @@ function sleeveBands(): Shape[] {
 }
 
 // ------------------------------------------------------------------ outputs
+/** One outline and its holes, as an SVG path. Draw it with fill-rule evenodd. */
+export const pathData = (points: readonly P[], holes: readonly (readonly P[])[] = [], digits = 1): string => {
+  const n = (v: number): string => String(Math.round(v * 10 ** digits) / 10 ** digits);
+  return [points, ...holes].map((c) => `M${c.map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}Z`).join("");
+};
+
 export function shapesToSvg(shapes: readonly Shape[], options: { background?: string; title: string }): string {
   const n = (v: number): string => String(Math.round(v * 10) / 10);
   const body = shapes
     .map((s) =>
       s.kind === "rect"
-        ? `<rect x="${n(s.rect.x)}" y="${n(s.rect.y)}" width="${n(s.rect.w)}" height="${n(s.rect.h)}" fill="${s.fill}"/>`
-        : `<path d="M${s.points.map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}Z" fill="${s.fill}"/>`,
+        ? `<rect x="${n(s.rect.x)}" y="${n(s.rect.y)}" width="${n(s.rect.w)}" height="${n(s.rect.h)}"${s.round ? ` rx="${n(s.round)}"` : ""} fill="${s.fill}"/>`
+        : `<path d="${pathData(s.points, s.holes)}" fill-rule="evenodd" fill="${s.fill}"/>`,
     )
     .join("");
   const back = options.background ? `<rect width="100%" height="100%" fill="${options.background}"/>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CANVAS.width} ${CANVAS.height}" role="img" aria-label="${options.title}">${back}${body}</svg>`;
 }
 
+/** What is really printed or dyed. Drawn seams are left out, because a photo of cloth brings its own. */
+export const withoutSeams = (shapes: readonly Shape[]): Shape[] => shapes.filter((s) => s.role !== "seam");
+
 /** Draws shapes with 4 x 4 samples per pixel. Pixels outside every shape stay transparent. */
 export function shapesToRaster(shapes: readonly Shape[], scale: number): Raster {
   const out = createRaster(Math.round(CANVAS.width * scale), Math.round(CANVAS.height * scale));
   for (const shape of shapes) {
-    const points = shape.kind === "path" ? shape.points : rectPoints(shape.rect);
-    fillPolygon(out, points.map(([x, y]) => [x * scale, y * scale] as const), hexToRgb(shape.fill));
+    const contours = shape.kind === "path" ? [shape.points, ...(shape.holes ?? [])] : [rectPoints(shape.rect, shape.round)];
+    fillContours(out, contours.map((c) => c.map(([x, y]) => [x * scale, y * scale] as const)), hexToRgb(shape.fill));
   }
   return out;
 }
 
-const rectPoints = ({ x, y, w, h }: Rect): P[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+/** The corners of a box, or its outline when the corners are round. */
+export function rectPoints({ x, y, w, h }: Rect, round = 0): P[] {
+  if (round <= 0) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const corners = [[x + w - round, y + round, -90], [x + w - round, y + h - round, 0], [x + round, y + h - round, 90], [x + round, y + round, 180]] as const;
+  return corners.flatMap(([cx, cy, from]) => [0, 15, 30, 45, 60, 75, 90].map((turn): P => {
+    const angle = ((from + turn) * Math.PI) / 180;
+    return [cx + round * Math.cos(angle), cy + round * Math.sin(angle)];
+  }));
+}
 
-export function fillPolygon(out: Raster, points: readonly P[], [r, g, b]: readonly [number, number, number]): void {
+export const fillPolygon = (out: Raster, points: readonly P[], rgb: readonly [number, number, number]): void => fillContours(out, [points], rgb);
+
+/** Fills outlines. Where two of them overlap there is a hole. */
+export function fillContours(out: Raster, contours: readonly (readonly P[])[], [r, g, b]: readonly [number, number, number]): void {
   const SUB = 4;
   let top = Infinity;
   let bottom = -Infinity;
-  for (const [, y] of points) {
+  for (const points of contours) for (const [, y] of points) {
     top = Math.min(top, y);
     bottom = Math.max(bottom, y);
   }
@@ -143,7 +151,7 @@ export function fillPolygon(out: Raster, points: readonly P[], [r, g, b]: readon
     for (let sub = 0; sub < SUB; sub++) {
       const sy = y + (sub + 0.5) / SUB;
       const hits: number[] = [];
-      for (let i = 0; i < points.length; i++) {
+      for (const points of contours) for (let i = 0; i < points.length; i++) {
         const [ax, ay] = points[i]!;
         const [bx, by] = points[(i + 1) % points.length]!;
         if (ay <= sy !== by <= sy) hits.push(ax + ((sy - ay) / (by - ay)) * (bx - ax));

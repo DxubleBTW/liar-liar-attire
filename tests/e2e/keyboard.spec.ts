@@ -1,4 +1,4 @@
-/** Keyboard users: the skip link, the tape scan, and a focus ring they can see. */
+/** Keyboard users: the skip link, the scenes, the shirt, and a focus ring they can see. */
 import { expect, test } from "@playwright/test";
 import { only } from "./support";
 
@@ -15,32 +15,59 @@ test("the first Tab on / reaches the skip link, and it moves focus into the page
   await expect(page).toHaveURL(/#main$/);
   await expect(page.locator("main")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Open the sample check", exact: true })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Check a product", exact: true })).toBeFocused();
 });
 
-test("the tape scan on / works with the keyboard alone", async ({ page }) => {
+test("one key press on / moves one scene, and the tabs work with the arrow keys", async ({ page }) => {
   only("desktop");
   await page.goto("/");
-  const tape = page.getByRole("slider", { name: "Drag the tape across the shirt" });
-  for (let i = 0; i < 30 && !(await tape.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
-  await expect(tape).toBeFocused();
+  await expect(page.locator(".film")).toHaveAttribute("data-state", /running|flat/);
+  const here = page.getByRole("navigation", { name: "Scenes" }).locator('[aria-current="step"]');
+  await expect(here).toHaveAttribute("href", "#loose");
+  await page.keyboard.press("ArrowDown");
+  await expect(here).toHaveAttribute("href", "#shirt");
 
-  // End first: it always changes the value, which stops the opening sweep before the smaller steps.
-  await page.keyboard.press("End");
-  await expect(tape).toHaveValue("100");
-  await page.keyboard.press("Home");
-  await expect(tape).toHaveValue("0");
-  await expect(page.getByText(/^0 of \d+ squares checked\.$/)).toBeVisible();
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await tab("Place").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(tape).toHaveValue("1");
+  await expect(tab("Number")).toBeFocused();
+  await expect(tab("Number")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("They run from 1 to 28. Any other number is made up.")).toBeVisible();
 
-  await page.keyboard.press("End");
-  await expect(page.getByText(/^(\d+) of \1 squares checked\.$/)).toBeVisible();
-  const more = page.getByRole("link", { name: "See the whole check" });
-  await page.keyboard.press("Tab");
-  await expect(more).toBeFocused();
+  // Holding a key must not rush through the scenes.
+  await page.waitForTimeout(450);
+  await page.keyboard.press("ArrowUp");
+  await expect(here).toHaveAttribute("href", "#loose");
+});
+
+test("the questions on / open and close from the keyboard, one at a time", async ({ page }) => {
+  only("desktop");
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Scenes" }).getByRole("link").nth(7).click();
+  const first = page.locator("summary", { hasText: "Do I have to print the shirt?" });
+  await expect(first).toBeVisible();
+  await first.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/audits\/sample-update\/shirt\/m4$/);
+  await expect(page.getByText(/^No\. It is a picture\./)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^A preview that passed, or your normal product photo\./)).toBeVisible();
+  await expect(page.getByText(/^No\. It is a picture\./)).toBeHidden();
+});
+
+test("the squares on /shirt are one tab stop, and the arrow keys move between them", async ({ page }) => {
+  only("desktop");
+  await page.goto("/shirt");
+  const square = (name: string) => page.getByRole("button", { name, exact: true });
+  await square("Square 1, violet").focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(square("Square 6, black")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(square("Square 6, black")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("It was black, in row 2, second from the left.")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /^Square / }).and(page.locator(":focus"))).toHaveCount(0);
 });
 
 test("each of the first 25 tab stops on / shows a visible focus style", async ({ page }) => {

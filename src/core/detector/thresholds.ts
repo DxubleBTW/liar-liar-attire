@@ -2,7 +2,7 @@
  * Every number that decides an outcome lives here, with its reason.
  * Change a number, change the version: saved audits keep the version they were judged with.
  */
-export const THRESHOLDS_VERSION = "2026-12-24.11";
+export const THRESHOLDS_VERSION = "2026-12-24.14";
 
 export const THRESHOLDS = {
   /** Fewest marks we must recognize before we claim to have found the shirt at all. */
@@ -61,10 +61,10 @@ export const THRESHOLDS = {
   /** A fold can swallow a number or two. More than this share, and it is the picture engine losing detail. */
   numberShare: 0.1,
   /** A number must be this clear before we say it is another one. Folded squares read worse. */
-  numberClear: 0.5,
-  /** Digits are 3 by 5 blocks. How many blocks must speak for another digit, and how many may still disagree with it. */
-  digitLead: 0.7,
-  digitOff: 2,
+  numberClear: 0.4,
+  /** How much of a digit must speak for another one, and how much may still disagree with it, in fifteenths of its shape. */
+  digitLead: 1,
+  digitOff: 3,
   /** When this share of all numbers fails, the neighbors failed too and no longer say anything. */
   numbersLost: 0.3,
 } as const;

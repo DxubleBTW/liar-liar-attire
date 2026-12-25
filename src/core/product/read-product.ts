@@ -6,6 +6,7 @@ import { PRODUCT_CHECKS, type CheckId, type Finding, type Quad, type Reading } f
 import { hexToRgb, linearToOklab, rgbToOklab, toOklch, type Oklab } from "../image/color";
 import { clamp, median, quantile, type Raster } from "../image/raster";
 import { BODY, FABRIC, PALETTE, type Rect } from "../shirt/design";
+import { NECK } from "../shirt/shapes";
 import { divide, medianRgb, pixelAt } from "../detector/light";
 import { THRESHOLDS_VERSION } from "../detector/thresholds";
 import type { Calibration } from "./calibrate";
@@ -137,7 +138,8 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   if (Math.abs(cal.image.width / cal.image.height - image.width / image.height) > 0.01) return wanted.map((c) => unchecked(c, "This picture has a different shape than the test-shirt picture, so the ruler does not fit."));
 
   if (!before) return wanted.map(c => unchecked(c, "We need the original photo to check that the pictures line up."));
-  if (!registered(before, image, L.registration) || !registered(before, cal.image, L.registration)) {
+  const collarY = Math.min(cal.at(NECK.left, NECK.y).y, cal.at(NECK.right, NECK.y).y);
+  if (!registered(before, image, collarY, L.registration) || !registered(before, cal.image, collarY, L.registration)) {
     return wanted.map(c => unchecked(c, "The pictures do not line up with the original photo, so we cannot compare the garment."));
   }
   if (cal.bent.shape || compressed(before, cal)) return wanted.map(c => unchecked(c, "The test shirt changed shape, so we cannot use it as a ruler."));
@@ -344,7 +346,7 @@ function judgeOutline(image: Raster, before: Raster, cal: Calibration, palette: 
   const slim = against.length >= 3 ? (median(against) - 1) * 100 : 0;
   // The test shirt has the same cut, so on the same body it is the honest width.
   const besideShirt = rows.flatMap((r) => (r.shirt ? [wide(r.worn) / wide(r.shirt)] : []));
-  if (besideShirt.length < 3 && slim > -tolerance) return photo() ?? unchecked("silhouette", "We could not see the edges of the test shirt on this person, so there is nothing to compare the width with.", { tolerance });
+  if (besideShirt.length < 3 && slim > -tolerance) return photo() ?? slimmedAgainstPhoto(before, cal, rows, reach) ?? unchecked("silhouette", "We could not see the edges of the test shirt on this person, so there is nothing to compare the width with.", { tolerance });
   const lower = rows.flatMap(r => r.gy >= 840 && r.shirt ? [wide(r.worn) / wide(r.shirt)] : []);
   // Arms can merge with pale sleeves. The lower torso is clear of both.
   const reliable = lower.length >= 4 ? lower : besideShirt;
@@ -356,6 +358,25 @@ function judgeOutline(image: Raster, before: Raster, cal: Calibration, palette: 
   // Pale stripes on a white wall can fool the color edge. The untouched photo is the better witness when it sees an honest outline.
   const second = byColor.outcome === "changed" ? photo() : null;
   return second?.outcome === "ok" ? second : byColor;
+}
+
+/**
+ * The garment's edge is clear by its color, but the white test shirt has none on a pale wall. The photo tells where the
+ * test shirt ends. Two ways of finding an edge can differ by a few pixels, so this only speaks up about clear slimming.
+ */
+function slimmedAgainstPhoto(before: Raster, cal: Calibration, rows: readonly { worn: Width; gy: number }[], reach: number): Finding | null {
+  // Below the elbows the arms hang free of the shirt.
+  const ratios = rows.filter((r) => r.gy >= 840).flatMap(({ worn, gy }) => {
+    const shirt = widthFromPhoto(cal.image, before, cal.at(BODY.center, gy), SHIRT_DYES, cal.light(BODY.center, gy), reach);
+    const [from, to] = [cal.at(cal.span.left, gy).x, cal.at(cal.span.right, gy).x];
+    const ratio = shirt && shirt.left <= from && shirt.right >= to ? (worn.right - worn.left) / (shirt.right - shirt.left) : 0;
+    // No engine halves a body. A white stripe on a white wall does make a line look that short.
+    return ratio > 0.5 ? [ratio] : [];
+  });
+  const typical = median(ratios);
+  if (ratios.length < 4 || median(ratios.map((r) => Math.abs(r - typical))) > L.photoSpread) return null;
+  const off = (typical - 1) * 100;
+  return off < -L.widthLoose ? outlineFinding(off, rows[0]!.worn, rows.at(-1)!.worn) : null;
 }
 
 /** A white test shirt on a pale wall has no color edge. The untouched photo still tells where the shirt ends, for both pictures alike. */
@@ -607,7 +628,8 @@ function inkBox(s: Sheet): { wide: number; tall: number } | null {
   const reach = (lines: number, along: number, at: (line: number, i: number) => number): number | null => {
     const strength = Array.from({ length: lines }, (_, line) => {
       const best = Array.from({ length: along }, (_, i) => clamp(off[at(line, i)]! / ink, 0, 1)).sort((x, y) => y - x);
-      return (best[1]! + best[2]!) / 2;
+      // Two samples, because a bar of an emblem can be one sample high and a single speck is no ink.
+      return (best[0]! + best[1]!) / 2;
     });
     const full = strength.flatMap((v, i) => (v > 0.6 ? [i] : []));
     const [first, last] = [full[0], full.at(-1)];

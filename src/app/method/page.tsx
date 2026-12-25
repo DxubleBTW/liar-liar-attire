@@ -8,12 +8,15 @@ import { OLD_TOP_TOLERANCE } from "@/core/product/worn";
 import { PRODUCT_LIMITS as P } from "@/core/product/read-product";
 import { CHECK_NAME, VerdictTag } from "@/ui/bits";
 import { percent, RUNS, type Run } from "@/ui/results";
+import { ChecksShow, type ShirtCheck } from "@/ui/checks-show";
+import { SPOTS } from "@/ui/shirt-spots";
 import { SplitBar, SplitKey } from "@/ui/split-bar";
+import { Title } from "@/ui/title";
 
 export const metadata: Metadata = { title: "How we measure", description: "What we check, the limits we use, how often our checker is wrong, and what it cannot see." };
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
-const SHIRT: readonly { check: CheckId; looks: string; limit: string; why: string }[] = [
+const SHIRT: readonly Omit<ShirtCheck, "name">[] = [
   { check: "marks", looks: "Is every square there, in its own color?", limit: "One missing or repainted square", why: "Squares hidden by an arm or a fold do not count as missing." },
   { check: "order", looks: "Is every square in its own place?", limit: "One square out of place", why: "No two rows of colors match, so a swap shows." },
   { check: "hem", looks: "Does the shirt end where it should?", limit: `${T.hemRows} rows of squares`, why: "With no arm in the way, honest pictures stayed under 0.2 rows, loose bellies and low cameras included." },
@@ -49,26 +52,26 @@ function RunRow({ run }: { run: Run }) {
   return (
     <li className="border-t border-line py-7">
       <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[17rem_1fr_1fr]">
-        <div>
+        <div className="rise">
           <h4 className="text-xl font-semibold">{TITLE[kind]}</h4>
-          <p className="mt-1 text-[0.95rem] text-soft">{run.note} {pictures} pictures, {scenes} scenes.</p>
+          <p className="mt-1 text-base text-soft">{run.note} {pictures} pictures, {scenes} scenes.</p>
         </div>
         <div>
           <p className="mb-1.5">{fibs.caught.of} pictures with a fib</p>
           <SplitBar label="Pictures with a fib" parts={[{ name: "Caught", rate: fibs.caught, tone: "right" }, { name: "Sent to a person", rate: fibs.byHand, tone: "ask" }, { name: "Missed", rate: fibs.wronglyPassed, tone: "wrong" }]} />
-          <p className="mt-1.5 text-[0.95rem] text-soft">{percent(fibs.wronglyPassed)} got past us ({fibs.wronglyPassed.hits} of {fibs.wronglyPassed.of})</p>
+          <p className="mt-1.5 text-base text-soft">{percent(fibs.wronglyPassed)} got past us ({fibs.wronglyPassed.hits} of {fibs.wronglyPassed.of})</p>
         </div>
         <div>
           <p className="mb-1.5">{honest.passed.of} honest pictures</p>
           <SplitBar label="Honest pictures" parts={[{ name: "Passed", rate: honest.passed, tone: "right" }, { name: "Sent to a person", rate: honest.byHand, tone: "ask" }, { name: "False alarm", rate: honest.falseAlarm, tone: "wrong" }]} />
-          <p className="mt-1.5 text-[0.95rem] text-soft">{percent(honest.falseAlarm)} false alarms ({honest.falseAlarm.hits} of {honest.falseAlarm.of})</p>
+          <p className="mt-1.5 text-base text-soft">{percent(honest.falseAlarm)} false alarms ({honest.falseAlarm.hits} of {honest.falseAlarm.of})</p>
         </div>
       </div>
       <details className="mt-4">
         <summary className="inline-flex min-h-11 items-center underline underline-offset-4">Every check, with ranges</summary>
         <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label={`Results per check, ${TITLE[kind]}`}>
           <table className="w-full min-w-[40rem] text-left tabular-nums">
-            <thead><tr className="border-b-2 border-ink">{["Check", "Caught", "Missed", "False alarm", "Could not check"].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-semibold">{h}</th>)}</tr></thead>
+            <thead><tr className="border-b-2 border-soft">{["Check", "Caught", "Missed", "False alarm", "Could not check"].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-semibold">{h}</th>)}</tr></thead>
             <tbody>
               {run.summary.checks.map((c) => (
                 <tr key={c.check} className="border-b border-line">
@@ -79,7 +82,7 @@ function RunRow({ run }: { run: Run }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 max-w-[70ch] text-[0.95rem] text-soft">Scenes were drawn again 2,000 times to see how much luck is in here. Fibs caught: between {pct(fibs.caught.low)} and {pct(fibs.caught.high)}. False alarms: between {pct(honest.falseAlarm.low)} and {pct(honest.falseAlarm.high)}. Half the pictures were read in under {(run.summary.medianMs / 1000).toFixed(1)} seconds. Code version {run.commit}, limits {run.summary.thresholds}, seed {run.summary.seed}.</p>
+        <p className="mt-3 max-w-[70ch] text-base text-soft">Scenes were drawn again 2,000 times to see how much luck is in here. Fibs caught: between {pct(fibs.caught.low)} and {pct(fibs.caught.high)}. False alarms: between {pct(honest.falseAlarm.low)} and {pct(honest.falseAlarm.high)}. Half the pictures were read in under {(run.summary.medianMs / 1000).toFixed(1)} seconds. Code version {run.commit}, limits {run.summary.thresholds}, seed {run.summary.seed}.</p>
       </details>
     </li>
   );
@@ -90,16 +93,21 @@ export default function MethodPage() {
   const now = RUNS.filter((r) => r.stage === "now");
   return (
     <>
-      <div className="wrap pt-12">
-        <h1 className="max-w-[16ch] text-[clamp(2.4rem,6vw,5rem)]">How we measure, and how often we are wrong</h1>
-        <p className="mt-5 max-w-[62ch] text-lg">A checker that hides its own mistakes would be a poor lie detector. So here are the limits we use, the tests we failed, and the things we cannot see.</p>
-      </div>
+      <ChecksShow checks={SHIRT.map((c) => ({ ...c, name: CHECK_NAME[c.check] }))} spots={SPOTS}>
+        <Title fib="Cow we measure">How we measure</Title>
+        <p className="mt-4 max-w-[44ch] text-lg">Eight checks on the test shirt, each with a limit. Pick one to see the fib it looks for.</p>
+      </ChecksShow>
 
-      <section className="mt-16 bg-sheet py-16" aria-labelledby="results">
+      <section className="mt-24 lg:mt-32" aria-labelledby="results">
         <div className="wrap">
-          <h2 id="results" className="max-w-[22ch] text-[clamp(1.9rem,3.6vw,3rem)]">We had a second AI try to fool it</h2>
-          <p className="mt-4 max-w-[66ch]">A separate coding agent wrote two picture generators without seeing how our checker works. Then we ran the checker on their pictures. <strong>Every picture in this test is simulated. These numbers describe our checker, not Clothsy</strong> or any other engine. Real pictures may be harder. The 29 real ones we bought were: each batch showed us something we had missed, such as a changed digit or a neckband in the wrong color, and we added a check for it. <Link href="/audits/clothsy-real" className="underline">See the last six</Link>.</p>
-          <div className="mt-6"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
+          <div className="grid gap-x-14 gap-y-4 lg:grid-cols-2">
+          <h2 id="results" className="heading max-w-[14ch]">And how often we are wrong</h2>
+          <div className="grid max-w-[62ch] gap-3">
+            <p>We asked another AI to fool us. It wrote two picture generators without seeing how our checker works, and we ran the checker on its pictures.</p>
+            <p><strong>Every picture in this test is simulated. The numbers describe our checker, not Clothsy.</strong> Real pictures are harder. We bought 29, and each batch showed us a fib we had missed, so we added a check for it. <Link href="/audits/clothsy-real" className="underline">See the last six</Link>.</p>
+          </div>
+          </div>
+          <div className="mt-8"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
           {now.length > 0 ? (
             <>
               <h3 className="mt-10 text-2xl">Today</h3>
@@ -113,28 +121,23 @@ export default function MethodPage() {
         </div>
       </section>
 
-      <section className="wrap pt-20" aria-labelledby="shirt">
-        <h2 id="shirt" className="text-[clamp(1.9rem,3.6vw,3rem)]">What we read off the test shirt</h2>
-        <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on the test shirt">
-          <table className="w-full min-w-[46rem] text-left">
-            <thead><tr className="border-b-2 border-ink">{["Check", "The question", "It counts as changed past", "Why there"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{SHIRT.map((r) => <tr key={r.check} className="border-b border-line align-top"><th scope="row" className="py-3 pr-6 font-semibold">{CHECK_NAME[r.check]}</th><td className="py-3 pr-6">{r.looks}</td><td className="py-3 pr-6">{r.limit}</td><td className="py-3 text-soft">{r.why}</td></tr>)}</tbody>
-          </table>
+      <section className="wrap mt-24 lg:mt-32" aria-labelledby="products">
+        <div className="grid gap-x-14 gap-y-4 lg:grid-cols-2">
+        <h2 id="products" className="heading max-w-[14ch]">Seven checks on your products</h2>
+        <p className="max-w-[66ch]">The test shirt on the same person tells us their light and their size in the picture. Then the product is laid flat again and compared with your own drawing of it. Shirt evidence and product evidence stay apart. The shirt can speak for a gap, but it never clears or fails a product by itself.</p>
         </div>
-        <h2 className="mt-16 text-[clamp(1.9rem,3.6vw,3rem)]">What we read off your products</h2>
-        <p className="mt-3 max-w-[66ch]">The test shirt on the same person tells us their light and their size in the picture. Then the product is laid flat again and compared with your own drawing of it. Shirt evidence and product evidence stay apart. The shirt can speak for a gap, but it never clears or fails a product by itself.</p>
-        <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on products">
+        <div className="mt-8 overflow-x-auto" tabIndex={0} role="region" aria-label="Checks on products">
           <table className="w-full min-w-[40rem] text-left">
-            <thead><tr className="border-b-2 border-ink">{["Check", "What we compare", "Limit"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
+            <thead><tr className="border-b-2 border-soft">{["Check", "What we compare", "Limit"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-semibold">{h}</th>)}</tr></thead>
             <tbody>{PRODUCT.map((r) => <tr key={r.check} className="border-b border-line align-top"><th scope="row" className="py-3 pr-6 font-semibold">{CHECK_NAME[r.check]}</th><td className="py-3 pr-6">{r.looks}</td><td className="py-3">{r.limit}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="mt-4 text-[0.95rem] text-soft">Limits version {THRESHOLDS_VERSION}. A saved check keeps the version it was judged with.</p>
+        <p className="mt-4 text-base text-soft">Limits version {THRESHOLDS_VERSION}. A saved check keeps the version it was judged with.</p>
       </section>
 
-      <section className="wrap grid gap-14 pt-20 lg:grid-cols-2" aria-label="Verdicts and blind spots">
+      <section className="wrap mt-24 grid gap-14 lg:mt-32 lg:grid-cols-2" aria-label="Verdicts and blind spots">
         <div>
-          <h2 className="text-[clamp(1.9rem,3.6vw,3rem)]">How a verdict is made</h2>
+          <h2 className="heading">How a verdict is made</h2>
           <dl className="mt-6 grid gap-6">
             <div><dt><VerdictTag verdict="safe" /></dt><dd className="mt-2">Every check on the product matched.</dd></div>
             <div><dt><VerdictTag verdict="warn" /></dt><dd className="mt-2">Something small changed, or a check could not be done but the test shirt kept that same detail on the same person. The shopper sees a plain caption.</dd></div>
@@ -143,8 +146,8 @@ export default function MethodPage() {
           <p className="mt-6">&ldquo;Could not check&rdquo; never counts as a pass.</p>
         </div>
         <div>
-          <h2 className="text-[clamp(1.9rem,3.6vw,3rem)]">What we do not check</h2>
-          <ul className="mt-6 grid gap-3">{NOT_CHECKED.map((t) => <li key={t} className="border-l-4 border-ink pl-4">{t}</li>)}</ul>
+          <h2 className="heading">What we do not check</h2>
+          <ul className="mt-6 grid gap-3">{NOT_CHECKED.map((t) => <li key={t} className="border-b border-line pb-3">{t}</li>)}</ul>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-/** With no Clothsy key the app says so plainly and points to the sample. It never talks to Clothsy. */
+/** With no Clothsy key the app says so plainly and shows the real try-ons we saved. It never talks to Clothsy. */
 import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { field, only, textField } from "./support";
 
@@ -14,19 +14,20 @@ async function postLiveWhileOff(request: APIRequestContext): Promise<APIResponse
   });
 }
 
-test("/try says live try-ons are off and offers the sample", async ({ page }) => {
+test("/try says live try-ons are off and offers real ones we saved", async ({ page }) => {
   const status: unknown = await (await page.request.get("/api/live")).json();
   expect(field(status, "available")).toBe(false);
 
   await page.goto("/try");
-  await expect(page.getByRole("heading", { name: "Live try-ons are off right now" })).toBeVisible();
-  await expect(page.getByText(textField(status, "reason"), { exact: true })).toBeVisible();
+  await expect(page.getByText(textField(status, "reason"), { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Make one try-on" })).toHaveCount(0);
 
-  const sample = page.getByRole("main").getByRole("link", { name: "Open the sample check", exact: true });
-  await expect(sample).toBeVisible();
-  await sample.click();
-  await expect(page).toHaveURL(/\/audits\/sample-update$/);
+  // Six real try-ons, each with its verdict.
+  const saved = page.getByRole("main").getByRole("link", { name: / on Person [A-E].*(Safe to show|Show with a warning|Check by hand)/ });
+  await expect(saved).toHaveCount(6);
+  await saved.first().click();
+  await expect(page).toHaveURL(/\/audits\/clothsy-real\/[^/]+\/[^/]+$/);
+  await expect(page.getByRole("img", { name: /^AI-generated try-on of the / })).toBeVisible();
 });
 
 test("POST /api/live answers with an error status and a plain message", async ({ request }) => {

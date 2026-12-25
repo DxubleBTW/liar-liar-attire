@@ -5,30 +5,30 @@
    "name": "Sharp",
    "blur": 0.6,
    "best": "blocks",
-   "because": "\"blocks\" answered 98 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 85 percent and 94 percent.",
+   "because": "\"blocks\" answered 98 percent of the checks and kept 97 percent of its marks readable over 5 pictures, ahead of \"grid\" at 90 percent and 98 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
-     "readable": 0.9428571428571428,
-     "survived": 0.9428571428571428,
+     "readable": 0.9714285714285714,
+     "survived": 0.9714285714285714,
      "checksAnswered": 0.975,
      "falseAlarms": 0
     },
     {
      "designId": "grid",
      "pictures": 5,
-     "readable": 0.94,
-     "survived": 0.94,
-     "checksAnswered": 0.85,
+     "readable": 0.98,
+     "survived": 0.98,
+     "checksAnswered": 0.9,
      "falseAlarms": 0
     },
     {
      "designId": "stripes",
      "pictures": 5,
-     "readable": 0.9384615384615385,
-     "survived": 0.9384615384615385,
-     "checksAnswered": 0.525,
+     "readable": 0.9846153846153847,
+     "survived": 0.9846153846153847,
+     "checksAnswered": 0.6,
      "falseAlarms": 0
     }
    ]
@@ -37,30 +37,30 @@
    "name": "A little soft",
    "blur": 1.8,
    "best": "blocks",
-   "because": "\"blocks\" answered 83 percent of the checks and kept 94 percent of its marks readable over 5 pictures, ahead of \"grid\" at 68 percent and 81 percent.",
+   "because": "\"blocks\" answered 93 percent of the checks and kept 97 percent of its marks readable over 5 pictures, ahead of \"grid\" at 78 percent and 87 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
-     "readable": 0.9428571428571428,
-     "survived": 0.9428571428571428,
-     "checksAnswered": 0.825,
-     "falseAlarms": 0
+     "readable": 0.9714285714285714,
+     "survived": 0.9642857142857143,
+     "checksAnswered": 0.925,
+     "falseAlarms": 1
     },
     {
      "designId": "grid",
      "pictures": 5,
-     "readable": 0.8133333333333334,
-     "survived": 0.8133333333333334,
-     "checksAnswered": 0.675,
-     "falseAlarms": 0
+     "readable": 0.87,
+     "survived": 0.8266666666666667,
+     "checksAnswered": 0.775,
+     "falseAlarms": 2
     },
     {
      "designId": "stripes",
      "pictures": 5,
-     "readable": 0.9384615384615385,
-     "survived": 0.9384615384615385,
-     "checksAnswered": 0.525,
+     "readable": 0.9846153846153847,
+     "survived": 0.9846153846153847,
+     "checksAnswered": 0.6,
      "falseAlarms": 0
     }
    ]
@@ -69,31 +69,31 @@
    "name": "Soft",
    "blur": 3,
    "best": "blocks",
-   "because": "\"blocks\" answered 65 percent of the checks and kept 86 percent of its marks readable over 5 pictures, ahead of \"grid\" at 50 percent and 65 percent.",
+   "because": "\"blocks\" answered 68 percent of the checks and kept 88 percent of its marks readable over 5 pictures, ahead of \"grid\" at 68 percent and 86 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
-     "readable": 0.8571428571428571,
-     "survived": 0.8571428571428571,
-     "checksAnswered": 0.65,
+     "readable": 0.8785714285714286,
+     "survived": 0.8785714285714286,
+     "checksAnswered": 0.675,
      "falseAlarms": 0
     },
     {
      "designId": "grid",
      "pictures": 5,
-     "readable": 0.6466666666666666,
-     "survived": 0.6466666666666666,
-     "checksAnswered": 0.5,
+     "readable": 0.86,
+     "survived": 0.86,
+     "checksAnswered": 0.675,
      "falseAlarms": 0
     },
     {
      "designId": "stripes",
      "pictures": 5,
-     "readable": 0.8,
-     "survived": 0.8,
-     "checksAnswered": 0.45,
-     "falseAlarms": 2
+     "readable": 0.9538461538461539,
+     "survived": 0.49230769230769234,
+     "checksAnswered": 0.5,
+     "falseAlarms": 5
     }
    ]
   },
@@ -101,26 +101,26 @@
    "name": "Very soft",
    "blur": 4.5,
    "best": "blocks",
-   "because": "\"blocks\" answered 43 percent of the checks and kept 61 percent of its marks readable over 5 pictures, ahead of \"stripes\" at 35 percent and 71 percent.",
+   "because": "\"blocks\" answered 63 percent of the checks and kept 86 percent of its marks readable over 5 pictures, ahead of \"grid\" at 0 percent and 0 percent.",
    "scores": [
     {
      "designId": "blocks",
      "pictures": 5,
-     "readable": 0.6142857142857143,
-     "survived": 0.6142857142857143,
-     "checksAnswered": 0.425,
+     "readable": 0.8571428571428571,
+     "survived": 0.8571428571428571,
+     "checksAnswered": 0.625,
+     "falseAlarms": 0
+    },
+    {
+     "designId": "grid",
+     "pictures": 5,
+     "readable": 0,
+     "survived": 0,
+     "checksAnswered": 0,
      "falseAlarms": 0
     },
     {
      "designId": "stripes",
-     "pictures": 5,
-     "readable": 0.7076923076923077,
-     "survived": 0.5846153846153846,
-     "checksAnswered": 0.35,
-     "falseAlarms": 4
-    },
-    {
-     "designId": "grid",
      "pictures": 5,
      "readable": 0,
      "survived": 0,

@@ -10,5 +10,5 @@ export function focusOn(quads: readonly Quad[], width: number, height: number): 
   const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const h = Math.min(height, (Math.max(...ys) - Math.min(...ys)) * 1.95);
   const w = Math.min(width, h * 0.86);
-  return { x: Math.max(0, Math.min(width - w, cx - w / 2)), y: Math.max(0, Math.min(height - h, cy - h * 0.5)), width: w, height: h };
+  return { x: Math.max(0, Math.min(width - w, cx - w / 2)), y: Math.max(0, Math.min(height - h, cy - h * 0.46)), width: w, height: h };
 }

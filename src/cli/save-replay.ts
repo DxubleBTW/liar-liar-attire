@@ -110,7 +110,7 @@ async function save(auditId: string, deps: SaveReplayDeps): Promise<number> {
       skipped++;
       continue;
     }
-    const key = requestKey({ personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage: await garmentInput(run.garment, run.personId), title: titleOf(run.garment, run.personId), purpose: "demo" });
+    const key = requestKey({ personId: run.personId, garment: run.garment, repeat: run.repeat, person: photo, garmentImage: await garmentInput(run.garment, audit.shirt.version), title: titleOf(run.garment, audit.shirt.version), purpose: "demo" });
     // The ledger holds the key that was really paid for. If today's photo or garment picture gives another key, a replay would never match.
     const paid = await ledger.findByTryOn(source.tryOnId);
     if (paid && paid.key !== key) {
@@ -123,7 +123,7 @@ async function save(auditId: string, deps: SaveReplayDeps): Promise<number> {
     if (!(await sameBytes(target, blob.bytes))) await writeAtomic(target, blob.bytes);
     const entry: ReplayPackEntry = {
       requestKey: key, tryOnId: source.tryOnId, capturedAt: source.capturedAt, latencyMs: run.state.latencyMs, mime: blob.mime, file,
-      garment: run.garment, personId: run.personId, repeat: run.repeat,
+      garment: run.garment, personId: run.personId, repeat: run.repeat, shirtVersion: audit.shirt.version,
     };
     entries.set(key, entry);
     saved++;

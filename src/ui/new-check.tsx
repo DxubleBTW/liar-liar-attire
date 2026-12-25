@@ -1,12 +1,14 @@
 "use client";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { personInfo } from "@/core/people";
 import { photoUrl } from "@/sample/urls";
 import { ApiErrorSchema, AuditReplySchema, type NewAuditInput } from "@/shared/api";
+import { Hanging } from "./garment";
+import { Tile } from "./tile";
 
-export interface Choice { id: string; name: string; drawing: ReactNode }
+export interface Choice { id: string; name: string }
 /** What the replay pack holds. The dates are already formatted for people. */
 export interface SavedResults { productIds: readonly string[]; personIds: readonly string[]; repeats: number; made: string }
 type EngineChoice = "replay" | "first" | "update";
@@ -61,45 +63,46 @@ export function NewCheck({ products, people, baseline, saved, keepsForHours }: {
   };
 
   return (
-    <form className="mt-10 grid gap-12" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+    <form className="mt-10 grid items-start gap-x-14 gap-y-12 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+      <div className="grid gap-14">
       <label className="block max-w-lg font-semibold">Name this check
-        <input className="field mt-1 font-normal" value={name} maxLength={120} required onChange={(e) => setName(e.target.value)} />
+        <input className="field mt-1 font-normal" name="check-name" autoComplete="off" value={name} maxLength={120} required onChange={(e) => setName(e.target.value)} />
       </label>
 
       <fieldset>
-        <legend className="font-display text-2xl font-extrabold">Products</legend>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <legend className="small-heading">Products</legend>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {shownProducts.map((p) => (
-            <label key={p.id} className={`relative block border-[3px] bg-sheet p-3 has-focus-visible:outline-3 has-focus-visible:outline-violet ${chosen.includes(p.id) ? "border-ink" : "border-transparent hover:border-line"}`}>
-              <input type="checkbox" className="absolute left-3 top-3 size-5 accent-ink" checked={chosen.includes(p.id)} onChange={() => setChosen(toggle(chosen, p.id))} />
-              <span className="block aspect-square p-2">{p.drawing}</span>
-              <span className="mt-1 block font-semibold leading-tight">{p.name}</span>
+            <label key={p.id} className="choice p-3">
+              <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => setChosen(toggle(chosen, p.id))} />
+              <span className="mx-auto block aspect-[3/4] w-[88%]"><Hanging product={p.id} sizes="(min-width: 64rem) 240px, 44vw" /></span>
+              <span className="mt-2 block font-semibold leading-tight">{p.name}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
       <fieldset>
-        <legend className="font-display text-2xl font-extrabold">People</legend>
-        <p className="mt-1 max-w-[62ch] text-soft">Pick people who look different from each other. An engine that behaves on one body may fib on the next.</p>
-        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:max-w-3xl">
+        <legend className="small-heading">People</legend>
+        <p className="mt-1 max-w-[62ch] text-soft">Pick people who look different from each other. An engine can be honest on one body and fib on the next.</p>
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
           {shownPeople.map((id) => (
-            <label key={id} className={`relative block border-[3px] has-focus-visible:outline-3 has-focus-visible:outline-violet ${who.includes(id) ? "border-ink" : "border-transparent hover:border-line"}`}>
-              <input type="checkbox" className="absolute left-2 top-2 z-10 size-5 accent-ink" checked={who.includes(id)} onChange={() => setWho(toggle(who, id))} />
-              <span className="relative block aspect-[2/3]"><Image src={photoUrl(id)} alt="" fill sizes="150px" className="object-cover" /></span>
-              <span className="block bg-sheet px-1.5 py-1.5 text-[0.9rem] font-semibold leading-tight sm:px-2 sm:text-base">{personInfo(id).name}<span className="block text-sm font-normal text-soft">{personInfo(id).label}</span></span>
+            <label key={id} className="choice p-[3px]">
+              <input type="checkbox" checked={who.includes(id)} onChange={() => setWho(toggle(who, id))} />
+              <span className="relative block aspect-[4/5] overflow-clip rounded-[13px]"><Image src={photoUrl(id)} alt="" fill sizes="(min-width: 64rem) 260px, 48vw" className={`object-cover object-top ${personInfo(id).kind === "sent" ? "origin-[50%_61%] scale-[1.55]" : ""}`} /></span>
+              <span className="block px-2 pb-2.5 pt-2 font-semibold leading-tight">{personInfo(id).name}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
-      <fieldset className="max-w-2xl">
-        <legend className="font-display text-2xl font-extrabold">Try-on engine</legend>
-        <div className="mt-3 grid gap-1">
+      <fieldset>
+        <legend className="small-heading">Try-on engine</legend>
+        <div className="mt-4 grid gap-2">
           {saved ? <Radio checked={engine === "replay"} onChange={() => choose("replay")} title="Saved Clothsy results" text={`Real try-ons we bought ${saved.made}. Playing them back is free.`} /> : null}
           <Radio checked={engine === "first"} onChange={() => choose("first")} title="Pretend engine 1" text="Mostly honest, with two fibs we planted." />
           <Radio checked={engine === "update"} onChange={() => choose("update")} title="Pretend engine 2" text="The same engine after a made-up update. One thing got fixed, others broke." />
-          <div className="flex gap-3 py-2 text-soft"><span aria-hidden="true" className="mt-1 size-5 shrink-0 rounded-full border-2 border-line" /><p><span className="block font-semibold">Clothsy</span>Real checks cost credits, so they start from the command line, where the price is shown first and nothing runs until you say yes. See the readme.</p></div>
+          <p className="mt-2 max-w-[66ch] text-soft">Real Clothsy checks cost credits, so they start from the command line. It shows the price first, and nothing runs until you say yes.</p>
         </div>
       </fieldset>
 
@@ -111,16 +114,21 @@ export function NewCheck({ products, people, baseline, saved, keepsForHours }: {
         </label>
       ) : null}
 
-      <div className="border-t-2 border-ink pt-6">
+      </div>
+      <div className="box p-5 sm:p-6 lg:sticky lg:top-6">
+        <p className="flex flex-wrap items-baseline gap-x-3 font-semibold"><span key={pictures} className="number big-turn">{pictures}</span>{pictures === 1 ? "picture" : "pictures"}</p>
+        <div aria-hidden="true" className="mb-4 mt-3 flex min-h-[5.6rem] flex-wrap content-start gap-1 text-[0.94rem]">
+          {Array.from({ length: pictures }, (_, i) => <Tile key={i} ink={INKS[(i * 5 + Math.floor(i / 6)) % INKS.length]} className="tile-drop">{i + 1}</Tile>)}
+        </div>
         {pack ? (
-          <p aria-live="polite">{pictures} saved Clothsy pictures, including the test shirt on each person. This takes a few seconds and costs nothing.</p>
+          <p aria-live="polite">Saved Clothsy pictures, including the test shirt on each person. This takes a few seconds and costs nothing.</p>
         ) : (
-          <p aria-live="polite">{pictures} simulated pictures. Each person also gets the test shirt and a plain white shirt. This takes about {Math.max(1, Math.round((pictures * 1.7) / 60))} {Math.round((pictures * 1.7) / 60) > 1 ? "minutes" : "minute"} and costs nothing.</p>
+          <p aria-live="polite">Simulated pictures. Each person also gets the test shirt and a plain white shirt. This takes about {Math.max(1, Math.round((pictures * 1.7) / 60))} {Math.round((pictures * 1.7) / 60) > 1 ? "minutes" : "minute"} and costs nothing.</p>
         )}
         {baseline ? <p className="mt-1 text-soft">We will compare it with {baseline.name}.</p> : null}
         {keepsForHours !== null ? <p className="mt-1 text-soft">On this public site your check disappears after {keepsForHours / 24} days. Download the results if you want to keep them.</p> : null}
-        {error ? <p role="alert" className="mt-3 font-semibold text-scorch-ink">{error}</p> : null}
-        <button className="btn mt-5" disabled={busy}>{busy ? "Starting" : "Start the check"}</button>
+        {error ? <p role="alert" className="mt-3 font-semibold text-bad-ink">{error}</p> : null}
+        <button className="btn mt-5 w-full" disabled={busy}>{busy ? "Starting" : "Start the check"}</button>
       </div>
     </form>
   );
@@ -128,7 +136,9 @@ export function NewCheck({ products, people, baseline, saved, keepsForHours }: {
 
 const TRIES = ["1 try", "2 tries, to see if they agree", "3 tries"] as const;
 const MOST_PEOPLE = 5;
+/** The dark blues and brights of the squares on the first page. */
+const INKS = ["#5a24ee", "#ee1f8f", "#0d86c9", "#0c9a50", "#1d2650", "#3a4fb8"] as const;
 
 const Radio = ({ checked, onChange, title, text }: { checked: boolean; onChange: () => void; title: string; text: string }) => (
-  <label className="flex gap-3 py-2"><input type="radio" name="engine" className="mt-1 size-5 shrink-0 accent-ink" checked={checked} onChange={onChange} /><span><span className="block font-semibold">{title}</span>{text}</span></label>
+  <label className="choice py-3.5 pl-5 pr-14"><input type="radio" name="engine" checked={checked} onChange={onChange} /><span className="block font-semibold">{title}</span>{text}</label>
 );

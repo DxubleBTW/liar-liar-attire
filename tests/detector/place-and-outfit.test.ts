@@ -12,8 +12,8 @@ import { calibrate } from "@/core/product/calibrate";
 import { readProduct, type ProductDrawing } from "@/core/product/read-product";
 import { createDesign, type DesignId } from "@/core/shirt/design";
 import { CALM } from "@/sim/changes";
-import { MANNEQUINS } from "@/sim/people";
-import { renderGarmentTryOn, renderPerson, renderShirtTryOn } from "@/sim/render";
+import { MANNEQUINS } from "../drawn/people";
+import { renderGarmentTryOn, renderPerson, renderShirtTryOn } from "../drawn/render";
 
 const body = MANNEQUINS[1]!;
 const before = renderPerson(body, CALM, 2);

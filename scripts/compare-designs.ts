@@ -9,25 +9,31 @@ import sharp from "sharp";
 import { readTestShirt } from "@/core/detector/read-shirt";
 import { compareDesigns, type DesignSample } from "@/core/shirt/compare";
 import { createDesign, type DesignId } from "@/core/shirt/design";
-import { photoOf, seedOf } from "@/sample/scenario";
-import { MANNEQUINS } from "@/sim/people";
-import { renderPerson, renderShirtTryOn } from "@/sim/render";
+import { SAMPLE_PEOPLE } from "@/core/people";
+import { PHOTO, seedOf } from "@/sample/scenario";
+import { decodeRaster } from "@/server/images/prepare";
+import { createPhotoSource } from "@/server/photos";
+import { sceneOf } from "@/server/scenes";
+import { wearShirt } from "@/sim/wear";
 
 const DESIGNS: readonly DesignId[] = ["blocks", "grid", "stripes"];
-/** Blur radius in pixels on pictures 768 wide. */
+/** Blur radius in pixels on pictures 640 wide. */
 const LEVELS = [{ blur: 0.6, name: "Sharp" }, { blur: 1.8, name: "A little soft" }, { blur: 3, name: "Soft" }, { blur: 4.5, name: "Very soft" }];
-const SHOWN = { person: "m2", blur: 3 };
+/** The page shows this person at every level. */
+const SHOWN = "m2";
+
+const photos = createPhotoSource({ uploads: null });
+const people = await Promise.all(SAMPLE_PEOPLE.map(async ({ id }) => ({ id, scene: (await sceneOf(id))!, photo: await decodeRaster((await photos.photo(id))!.bytes) })));
 
 const levels = [];
-for (const { blur, name } of LEVELS) {
+for (const [step, { blur, name }] of LEVELS.entries()) {
   const samples: DesignSample[] = [];
   for (const designId of DESIGNS) {
-    for (const m of MANNEQUINS) {
-      const harmless = { ...photoOf(m.id), blur };
-      const { image } = renderShirtTryOn(m, createDesign(designId), { harmless, seed: seedOf(m.id) });
-      samples.push({ designId, personId: m.id, reading: readTestShirt(image, createDesign(designId), renderPerson(m, harmless, seedOf(m.id))) });
-      if (m.id === SHOWN.person && blur === SHOWN.blur) {
-        await sharp(Buffer.from(image.data), { raw: { width: image.width, height: image.height, channels: 4 } }).removeAlpha().jpeg({ quality: 88 }).toFile(path.join("public", "sample", `design-${designId}.jpg`));
+    for (const m of people) {
+      const { image } = wearShirt(m.scene, createDesign(designId), { harmless: { ...PHOTO, blur }, seed: seedOf(m.id) });
+      samples.push({ designId, personId: m.id, reading: readTestShirt(image, createDesign(designId), m.photo) });
+      if (m.id === SHOWN) {
+        await sharp(Buffer.from(image.data), { raw: { width: image.width, height: image.height, channels: 4 } }).removeAlpha().jpeg({ quality: 82 }).toFile(path.join("public", "sample", `design-${designId}-${step + 1}.jpg`));
       }
     }
   }
@@ -36,4 +42,4 @@ for (const { blur, name } of LEVELS) {
   levels.push({ name, blur, best: result.best, because: result.because, scores: result.ranking.map((r) => ({ ...r, falseAlarms: falseAlarms[r.designId] ?? 0 })) });
   console.log(`${name}: ${result.because}`, JSON.stringify(falseAlarms));
 }
-await writeFile(path.join("src", "sample", "data", "designs.json"), `${JSON.stringify({ people: MANNEQUINS.length, levels }, null, 1)}\n`);
+await writeFile(path.join("src", "sample", "data", "designs.json"), `${JSON.stringify({ people: people.length, levels }, null, 1)}\n`);

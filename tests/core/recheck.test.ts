@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { recheckCommand } from "@/core/recheck";
 import { liveAuditId, parseLiveCheckArgs } from "@/cli/live-check";
 
-const plan = { name: "Spring", productIds: ["halfmoon-logo-tee", "harbor-stripe-tee"], personIds: ["m1", "m2"], repeats: 2 };
+const plan = { name: "Spring", productIds: ["halfmoon-logo-tee", "harbor-stripe-tee"], personIds: ["p1", "p2"], repeats: 2 };
 const runs = [{ repeat: 1 }, { repeat: 2 }];
 /** Splits the command the way a shell does, for the simple quotes it uses. */
 const argsOf = (command: string): string[] => (command.split(" -- ")[1]!.match(/"[^"]*"|\S+/g) ?? []).map((a) => a.replace(/^"|"$/g, ""));
@@ -11,7 +11,7 @@ const argsOf = (command: string): string[] => (command.split(" -- ")[1]!.match(/
 describe("recheckCommand", () => {
   it("is accepted by live-check and keeps the products, people and repeats", () => {
     const parsed = parseLiveCheckArgs(argsOf(recheckCommand({ id: liveAuditId(plan), ...plan, runs })!));
-    expect(parsed).toMatchObject({ productIds: plan.productIds, personIds: plan.personIds, repeats: 2, round: 2, baselineId: liveAuditId(plan), go: false, approved: false });
+    expect(parsed).toMatchObject({ productIds: plan.productIds, personIds: plan.personIds, repeats: 2, round: 2, baselineId: liveAuditId(plan), go: false });
   });
 
   it("moves on one round each time, so new pictures are bought and no check is compared with itself", () => {

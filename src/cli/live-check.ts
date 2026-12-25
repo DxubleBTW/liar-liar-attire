@@ -10,8 +10,9 @@ import { parseArgs } from "node:util";
 import { PRODUCTS } from "@/catalog/products";
 import { matrix, progress, verdictCounts } from "@/core/audit";
 import { AuditSchema, type Audit, type Failure, type Run } from "@/core/domain";
-import { DRAWN_PEOPLE, FICTIONAL_PEOPLE, OWN_PHOTO, personInfo } from "@/core/people";
+import { OWN_PHOTO, personInfo, SENT_PEOPLE } from "@/core/people";
 import { MAX_ROUND } from "@/core/recheck";
+import { SHIRT_VERSION } from "@/core/shirt/design";
 import { createAuditKeys } from "@/server/audit-keys";
 import type { CreditPurpose } from "@/server/contracts";
 import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
@@ -25,11 +26,11 @@ import { createPollPacer, pollGap } from "./poll-pace";
 import { errorText, redacting, type Terminal } from "./terminal";
 
 const USAGE =
-  'Usage: npm run live-check -- --products a,b --people p1,p2 [--photo me=C:\\photos\\me.jpg --photo-consent=yes] --repeats 1 --purpose demo --name "..." [--round 2 --baseline <audit id>] [--organizers-approved=yes] [--go]';
+  'Usage: npm run live-check -- --products a,b --people p1,p2 [--photo me=C:\\photos\\me.jpg --photo-consent=yes] --repeats 1 --purpose demo --name "..." [--round 2 --baseline <audit id>] [--go]';
 /** How long one engine step works before we show progress and wait. */
 const STEP_MS = 10_000;
 const MAX_REPEATS = 3;
-const KNOWN_PEOPLE = new Set([...FICTIONAL_PEOPLE, ...DRAWN_PEOPLE].map((p) => p.id));
+const KNOWN_PEOPLE = new Set(SENT_PEOPLE.map((p) => p.id));
 /** Where the web app runs with npm run dev. */
 export const APP_ADDRESS = "http://localhost:3000";
 
@@ -44,7 +45,6 @@ export interface LiveCheckPlan {
   /** The live audit this one is compared with, or null. */
   baselineId: string | null;
   go: boolean;
-  approved: boolean;
   /** Photos of real people, by person id. */
   photos: { personId: string; file: string }[];
   /** The person in each photo is an adult who agreed, and the photo may be used. */
@@ -65,7 +65,7 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
     args: [...args],
     options: {
       products: { type: "string" }, people: { type: "string" }, repeats: { type: "string" }, purpose: { type: "string" },
-      name: { type: "string" }, round: { type: "string" }, baseline: { type: "string" }, go: { type: "boolean" }, "organizers-approved": { type: "string" },
+      name: { type: "string" }, round: { type: "string" }, baseline: { type: "string" }, go: { type: "boolean" },
       photo: { type: "string", multiple: true }, "photo-consent": { type: "string" },
     },
     strict: true,
@@ -97,7 +97,7 @@ export function parseLiveCheckArgs(args: readonly string[]): LiveCheckPlan {
   if (baselineId !== null && !AuditSchema.shape.id.safeParse(baselineId).success) throw new WrongInput("--baseline must be the id of an audit, such as live-8a430b726488f2557533.");
   return {
     name, productIds, personIds, repeats: Number(repeatsText), purpose, round: Number(roundText), baselineId,
-    go: values.go === true, approved: values["organizers-approved"] === "yes",
+    go: values.go === true,
     photos, consent: values["photo-consent"] === "yes",
   };
 }
@@ -245,17 +245,17 @@ async function planAndRun(plan: LiveCheckPlan, deps: ToolDeps, session: ReturnTy
   term.out(`Repeats: ${plan.repeats} per product and person.`);
   term.out("");
 
+  const shirtVersion = existing?.shirt.version ?? SHIRT_VERSION;
   const requests: RoundedRequest[] = [];
   for (const run of toDo) {
     const person = people.get(run.personId);
     if (!person) continue;
     requests.push({
-      personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment, run.personId), title: titleOf(run.garment, run.personId), purpose: plan.purpose, round: plan.round,
+      personId: run.personId, garment: run.garment, repeat: run.repeat, person, garmentImage: await garmentInput(run.garment, shirtVersion), title: titleOf(run.garment, shirtVersion), purpose: plan.purpose, round: plan.round,
     });
   }
   const cost = await costOf(requests, session.ledger);
-  const approvalNeeded = plan.personIds.some((p) => personInfo(p).kind === "fictional");
-  for (const line of await moneyLines({ cost, purpose: plan.purpose, settings: session.settings, ledger: session.ledger, approved: plan.approved, approvalNeeded, stoppers })) {
+  for (const line of await moneyLines({ cost, purpose: plan.purpose, settings: session.settings, ledger: session.ledger, stoppers })) {
     term.out(line);
   }
   // Old pictures must never pass for new evidence: say how many there are and how old the oldest is.

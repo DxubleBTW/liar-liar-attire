@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-test("with reduced motion, / has no lasting animation and the hero keeps all its information", async ({ page }) => {
+test("with reduced motion, / has no lasting animation and every scene keeps its words", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
 
@@ -21,17 +21,25 @@ test("with reduced motion, / has no lasting animation and the hero keeps all its
   );
   expect(moving, moving.map((m) => `${m.what}: ${m.ms} ms`).join("\n")).toEqual([]);
 
-  const hero = page.locator("main section").first();
-  await expect(hero.getByRole("heading", { level: 1, name: /Catch AI try-on fibs before your customers/ })).toBeVisible();
-  await expect(hero.getByText(/Liar Liar Attire shows online clothing shops where AI try-on changes a garment/)).toBeVisible();
-  await expect(hero.getByRole("link", { name: "Open the sample check", exact: true })).toBeVisible();
-  await expect(hero.getByRole("link", { name: "See it in a shop", exact: true })).toBeVisible();
-  await expect(hero.getByText(/No account and no key needed\./)).toBeVisible();
-  await expect(hero.getByRole("img", { name: /^Simulated try-on of the numbered test shirt/ })).toBeVisible();
-  await expect(hero.getByText("Simulated try-on", { exact: true })).toBeVisible();
-  await expect(hero.getByRole("slider", { name: "Drag the tape across the shirt" })).toBeVisible();
-  // The sweep jumps straight to its end, so the result is there at once, fibs included.
-  await expect(hero.getByText(/^\d+ of \d+ squares checked\.$/)).toBeVisible();
-  await expect(hero.getByText(/(is|are) gone\.|moved\./).first()).toBeVisible();
-  await expect(hero.getByText(/^\d+ (gone|moved|repainted)$/).first()).toBeVisible();
+  // Nothing plays, so nothing may be missing: every scene is one press away and says the same words.
+  await expect(page.getByRole("heading", { level: 1, name: "Catch AI try-on fibs" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See a finished check", exact: true })).toBeVisible();
+  const scenes = page.getByRole("navigation", { name: "Scenes" }).getByRole("link");
+  // A phone shows the row of scenes from the second one on.
+  await page.keyboard.press("PageDown");
+  await scenes.nth(4).click();
+  await expect(page.getByRole("heading", { name: "Same shirt? Not quite" })).toBeVisible();
+  await page.getByRole("tab", { name: "Stripes" }).click();
+  await expect(page.getByText(/^Count the navy stripes\. The shop’s shirt has 11\./)).toBeVisible();
+  await scenes.nth(8).click();
+  await expect(page.getByRole("heading", { name: "Now check your shop" })).toBeVisible();
 });
+
+for (const path of ["/shop", "/shirt", "/method", "/audits/sample-update"]) {
+  test(`with reduced motion, nothing on ${path} keeps moving`, async ({ page }) => {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && Number(a.effect?.getComputedTiming().duration) > 10).length)).toBe(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+}

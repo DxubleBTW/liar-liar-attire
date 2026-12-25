@@ -15,7 +15,8 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
-    command: `npx next dev -p ${PORT}`,
+    // The finished build, not `next dev`: it is what people get, and it can run while a dev server is open.
+    command: `npx next build && npx next start -p ${PORT}`,
     url: baseURL,
     reuseExistingServer: true,
     timeout: 180_000,

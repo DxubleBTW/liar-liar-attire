@@ -136,7 +136,7 @@ export function drawTrims(p: Painter, { seam, hem, hemY }: { seam: string; hem: 
   // The collar is everything on the garment above a curve that runs 26 units outside the neckline.
   // That region is convex, so one clip gives one clean band that tapers into the shoulders.
   const collarEdge = curve([NECK.left - 26, NECK.y + 4], [BODY.center, NECK.depth * 1.5 + 50], [NECK.right + 26, NECK.y + 4], 24);
-  p.paint([...collarEdge, [NECK.right + 26, 0], [NECK.left - 26, 0]], seam, "seam");
+  p.paint([...collarEdge, [NECK.right + 26, 0], [NECK.left - 26, 0]], seam, "collar");
 
   const armhole = curve(SLEEVE.shoulder, [978, 270], SLEEVE.armpit, 14);
   const cuff = [lerp(SLEEVE.cuffTop, SLEEVE.shoulder, 0.06), lerp(SLEEVE.cuffBottom, SLEEVE.armpit, 0.22)];
@@ -198,8 +198,8 @@ export function drawCheck(p: Painter, { light, dark, placket, button }: { light:
   for (const y of ys) p.paint(rectPoints({ x: 0, y, w: CANVAS.width, h: band }), light);
   for (const x of xs) for (const y of ys) p.paint(rectPoints({ x, y, w: band, h: band }), dark);
 
-  p.paint(rectPoints({ x: BODY.center + 15, y: NECK.y, w: 6, h: 650 - NECK.y }), placket, "seam");
-  for (let i = 0; i < 5; i++) p.paint(regularPolygon([BODY.center, 268 + i * 88], 10), button, "seam");
+  p.paint(rectPoints({ x: BODY.center + 15, y: NECK.y, w: 6, h: 650 - NECK.y }), placket);
+  for (let i = 0; i < 5; i++) p.paint(regularPolygon([BODY.center, 268 + i * 88], 10), button);
 }
 
 /** Fern sprigs in a half-drop repeat: every other column sits half a step lower. */

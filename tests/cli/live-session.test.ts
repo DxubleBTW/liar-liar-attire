@@ -43,7 +43,7 @@ describe("the price in the plan and the question", () => {
   const lines = async (cost: Cost, budget = 100): Promise<{ lines: string[]; stoppers: string[] }> => {
     const stoppers: string[] = [];
     const ledger = createLedger(createMemoryStore().records, { budget });
-    const out = await moneyLines({ cost, purpose: "demo", settings: { ...settings, budget }, ledger, approved: true, approvalNeeded: false, stoppers });
+    const out = await moneyLines({ cost, purpose: "demo", settings: { ...settings, budget }, ledger, stoppers });
     return { lines: out, stoppers };
   };
 

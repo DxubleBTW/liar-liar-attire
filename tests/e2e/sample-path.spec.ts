@@ -45,10 +45,10 @@ async function download(page: Page, linkName: string): Promise<string> {
   return readFile(await file.path(), "utf8");
 }
 
-test("the main button opens the complete sample check in one click", async ({ page }) => {
+test("the first page opens the complete sample check in one click", async ({ page }) => {
   only("desktop", "phone");
   await page.goto("/");
-  await page.getByRole("link", { name: "Open the sample check", exact: true }).click();
+  await page.getByRole("link", { name: "See a finished check", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${SAMPLE}$`));
 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -57,7 +57,7 @@ test("the main button opens the complete sample check in one click", async ({ pa
   // Complete means nothing is still running and every product on every person has a verdict.
   const { cells } = readExport(await (await page.request.get(`/api/audits/sample-update/export?format=json`)).text());
   await expect(page.getByText(/Dressing and checking/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /not checked yet/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /: Waiting/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: CELL_LINK })).toHaveCount(cells);
 });
 

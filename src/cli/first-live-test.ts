@@ -30,7 +30,7 @@ const MIN_READABLE = 0.5;
 
 const EXTENSION = { "image/jpeg": "jpg", "image/png": "png" } as const;
 
-const USAGE = "Usage: npm run first-live-test -- [--organizers-approved=yes] [--go]";
+const USAGE = "Usage: npm run first-live-test -- [--go]";
 
 export async function loadPhoto(photos: ReturnType<typeof createPhotoSource>, personId: string): Promise<ImageInput | null> {
   try {
@@ -41,10 +41,10 @@ export async function loadPhoto(photos: ReturnType<typeof createPhotoSource>, pe
 }
 
 export async function runFirstLiveTest(args: readonly string[], deps: ToolDeps): Promise<number> {
-  let options: { go: boolean; approved: boolean };
+  let options: { go: boolean };
   try {
-    const { values } = parseArgs({ args: [...args], options: { go: { type: "boolean" }, "organizers-approved": { type: "string" } }, strict: true, allowPositionals: false });
-    options = { go: values.go === true, approved: values["organizers-approved"] === "yes" };
+    const { values } = parseArgs({ args: [...args], options: { go: { type: "boolean" } }, strict: true, allowPositionals: false });
+    options = { go: values.go === true };
   } catch (error) {
     deps.terminal.err(errorText(error));
     deps.terminal.err(USAGE);
@@ -62,7 +62,7 @@ export async function runFirstLiveTest(args: readonly string[], deps: ToolDeps):
   }
 }
 
-async function plan(options: { go: boolean; approved: boolean }, deps: ToolDeps, session: ReturnType<typeof openSession>, term: Terminal): Promise<number> {
+async function plan(options: { go: boolean }, deps: ToolDeps, session: ReturnType<typeof openSession>, term: Terminal): Promise<number> {
   const photos = createPhotoSource({ uploads: null, assets: path.join(deps.cwd, "assets", "people") });
   const sources = await readPhotoSources(deps.cwd);
   const stoppers: string[] = [];
@@ -79,23 +79,23 @@ async function plan(options: { go: boolean; approved: boolean }, deps: ToolDeps,
   }
   term.out("");
   term.out("Garments:");
-  for (const id of FIRST_TEST_DESIGNS) term.out(`  ${id}: ${titleOf(shirt(id), FIRST_TEST_PEOPLE[0])}`);
+  for (const id of FIRST_TEST_DESIGNS) term.out(`  ${id}: ${titleOf(shirt(id))}`);
   term.out("");
 
   const pairs: { designId: DesignId; personId: string; request: TryOnRequest | null }[] = [];
   for (const designId of FIRST_TEST_DESIGNS) {
     for (const personId of FIRST_TEST_PEOPLE) {
-      const garmentImage = await garmentInput(shirt(designId), personId);
+      const garmentImage = await garmentInput(shirt(designId));
       const person = people.get(personId) ?? null;
       const request: TryOnRequest | null = person
-        ? { personId, garment: shirt(designId), repeat: 1, person, garmentImage, title: titleOf(shirt(designId), personId), purpose: PURPOSE }
+        ? { personId, garment: shirt(designId), repeat: 1, person, garmentImage, title: titleOf(shirt(designId)), purpose: PURPOSE }
         : null;
       pairs.push({ designId, personId, request });
     }
   }
   const requests = pairs.flatMap((p) => (p.request ? [p.request] : []));
   const cost = await costOf(requests, session.ledger);
-  for (const line of await moneyLines({ cost, purpose: PURPOSE, settings: session.settings, ledger: session.ledger, approved: options.approved, approvalNeeded: true, stoppers })) {
+  for (const line of await moneyLines({ cost, purpose: PURPOSE, settings: session.settings, ledger: session.ledger, stoppers })) {
     term.out(line);
   }
 

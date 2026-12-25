@@ -1,6 +1,6 @@
 /**
  * The first paid Clothsy test: 3 shirt designs on 2 fictional people, 6 credits.
- * Usage: npm run first-live-test -- [--organizers-approved=yes] [--go]
+ * Usage: npm run first-live-test -- [--go]
  */
 import { runFirstLiveTest } from "@/cli/first-live-test";
 import { realWiring } from "@/cli/live-session";

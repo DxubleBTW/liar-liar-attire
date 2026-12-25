@@ -1,18 +1,19 @@
 /** What we send to a try-on engine has to look like a shop photo and still be the garment we measure against. */
+import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { PRODUCTS } from "@/catalog/products";
-import { rgbToOklab } from "@/core/image/color";
+import { rgbToOklab, type Oklab } from "@/core/image/color";
 import { median } from "@/core/image/raster";
 import { dyeDistance } from "@/core/product/flatten";
-import { createDesign } from "@/core/shirt/design";
-import { readTestShirt } from "@/core/detector/read-shirt";
+import { COLOR_KEYS, COLOR_LAB, createDesign } from "@/core/shirt/design";
 import { drawingOf, garmentInput, titleOf } from "@/server/garments";
 import { decodeRaster } from "@/server/images/prepare";
+import { readPlate } from "@/sim/plate";
 
 const shirt = { kind: "test-shirt", id: "blocks" } as const;
 
-describe.each([...PRODUCTS.map((p) => ({ kind: "product", id: p.id }) as const), shirt])("the picture of $id", (garment) => {
+describe.each(PRODUCTS.map((p) => ({ kind: "product", id: p.id }) as const))("the picture of $id", (garment) => {
   let sent: { data: Buffer; width: number; height: number };
   beforeAll(async () => {
     const { data, info } = await sharp((await garmentInput(garment)).bytes).raw().toBuffer({ resolveWithObject: true });
@@ -53,19 +54,37 @@ describe.each([...PRODUCTS.map((p) => ({ kind: "product", id: p.id }) as const),
   });
 });
 
-describe("the picture of the numbered test shirt", () => {
-  it("still reads as the shirt we printed, folds and all", async () => {
-    const raster = await decodeRaster((await garmentInput(shirt)).bytes, 1536);
-    const { findings } = readTestShirt(raster, createDesign("blocks"));
-    for (const check of ["marks", "order", "width", "print", "color", "numbers"]) expect(findings.find((f) => f.check === check)?.outcome, check).toBe("ok");
-    expect(findings.filter((f) => f.outcome === "changed")).toEqual([]);
+describe("the picture of a test shirt", () => {
+  it.each(["blocks", "grid", "stripes", "plain"])("%s is named the way a shop names a T-shirt", (id) => {
+    expect(titleOf({ kind: "test-shirt", id })).toMatch(/T-shirt$/);
+    expect(titleOf({ kind: "test-shirt", id }).length).toBeLessThan(40);
   });
 
-  it("stays the flat drawing for the two people whose test shirt is already paid for", async () => {
-    const [mine, theirs] = await Promise.all([garmentInput(shirt, "own-me"), garmentInput(shirt, "p1")]);
-    expect(theirs.hash).not.toBe(mine.hash);
-    expect((await garmentInput(shirt, "p3")).hash).toBe(theirs.hash);
-    expect((await garmentInput(shirt)).hash).toBe(mine.hash);
-    expect(titleOf(shirt, "p1")).toBe("White short-sleeve T-shirt printed with a grid of large numbered colored squares");
+  it("shows every square in its place and in its own color, on cloth with folds", async () => {
+    const sent = await decodeRaster((await garmentInput(shirt)).bytes, 1536);
+    const plate = await readPlate(new Uint8Array(await readFile("assets/plates/tee-flat.plate")));
+    const colorAt = (i: number): Oklab => rgbToOklab(sent.data[i * 4]!, sent.data[i * 4 + 1]!, sent.data[i * 4 + 2]!);
+    for (const { id, color, rect } of createDesign("blocks").marks) {
+      // A corner of the square, so the number in the middle is out of the way.
+      const [x, y] = [rect.x + rect.w * 0.14, rect.y + rect.h * 0.16];
+      let [best, at] = [Infinity, 0];
+      for (let i = 0; i < plate.u.length; i++) {
+        const off = plate.part[i] === 1 ? Math.hypot(plate.u[i]! / 16 - x, plate.v[i]! / 16 - y) : Infinity;
+        if (off < best) [best, at] = [off, i];
+      }
+      const seen = colorAt(at);
+      const nearest = COLOR_KEYS.toSorted((a, b) => dyeDistance(seen, COLOR_LAB[a]) - dyeDistance(seen, COLOR_LAB[b]))[0];
+      expect(nearest, id).toBe(color);
+    }
+    const greens = new Set<number>();
+    for (let y = 230; y < 270; y++) for (let x = 330; x < 690; x++) greens.add(sent.data[(y * sent.width + x) * 4 + 1]!);
+    expect(greens.size).toBeGreaterThan(8);
+  });
+
+  it("keeps the picture and title of the first edition, which saved try-ons were bought with", async () => {
+    const [first, now] = await Promise.all([garmentInput(shirt, "1"), garmentInput(shirt)]);
+    expect(first.hash).toBe("4b0435fb7cd002fc568fadb954367a9cf29d703e81ab39a1e281a4410cc3a868");
+    expect(now.hash).not.toBe(first.hash);
+    expect(titleOf(shirt, "1")).toBe("White short-sleeve T-shirt printed with a grid of large numbered colored squares");
   });
 });

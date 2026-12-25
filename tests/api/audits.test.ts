@@ -544,8 +544,8 @@ describe("the test shirt", () => {
     expect(await svg.text()).toMatch(/^<svg[\s\S]*<\/svg>\s*$/);
 
     const res = await getShirt()(request("/api/shirt?design=grid&format=json&download=1"));
-    expect(res.headers.get("content-disposition")).toBe('attachment; filename="test-shirt-grid-v1.json"');
-    expect(await res.json()).toMatchObject({ shirtVersion: "1", design: { id: "grid", version: "1" } });
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="test-shirt-grid-v2.json"');
+    expect(await res.json()).toMatchObject({ shirtVersion: "2", design: { id: "grid", version: "2" } });
   });
 
   it.each(["design=zigzag", "format=png"])("refuses %s", async (query) => {

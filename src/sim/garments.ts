@@ -1,8 +1,8 @@
-/** Applies print lies to a garment before it goes on the mannequin. */
+/** Applies print lies to a garment before anyone wears it. */
 import { fromLinear, hexToRgb, linearToOklab, oklabToLinear, rgbToOklab, toLinear, toOklch, type Oklab } from "@/core/image/color";
 import type { Raster } from "@/core/image/raster";
 import { CANVAS, PALETTE, type InkColor, type Rect, type ShirtDesign } from "@/core/shirt/design";
-import { printedMarks, shapesToRaster, shirtShapes, type PrintedMark, type Shape } from "@/core/shirt/shapes";
+import { printedMarks, shapesToRaster, shirtShapes, withoutSeams, type PrintedMark, type Shape } from "@/core/shirt/shapes";
 import type { Lie } from "./changes";
 
 /** A flat garment picture. Transparent outside the garment. */
@@ -93,10 +93,11 @@ function bridge(marks: readonly PrintedMark[], idA: string, idB: string): Shape 
   return { kind: "rect", rect, fill: PALETTE[a.color ?? "ink"], role: "mark" };
 }
 
-export const dressDesign = (design: ShirtDesign, lies: readonly Lie[]): { garment: FlatGarment; printed: PrintedMark[] } => {
+export const dressDesign = (design: ShirtDesign, lies: readonly Lie[], { seams = true, scale = TEXTURE_SCALE } = {}): { garment: FlatGarment; printed: PrintedMark[] } => {
   const printed = applyPrintLies(design, lies);
   const joins = lies.flatMap((l) => (l.kind === "joined-marks" ? [bridge(printed, l.a, l.b)] : []));
-  return { garment: { raster: shapesToRaster([...shirtShapes(design, printed), ...joins], TEXTURE_SCALE), scale: TEXTURE_SCALE }, printed };
+  const shapes = [...shirtShapes(design, printed), ...joins];
+  return { garment: { raster: shapesToRaster(seams ? shapes : withoutSeams(shapes), scale), scale }, printed };
 };
 
 /**
@@ -140,6 +141,35 @@ export function recolor(garment: FlatGarment, lies: readonly Lie[]): FlatGarment
     data[p + 2] = fromLinear(b);
   }
   return { raster: { ...garment.raster, data }, scale: garment.scale };
+}
+
+/**
+ * A photo has seams and edges of its own, and more cloth at the sides than the drawing shows. So the drawn color goes on
+ * sideways past the outline. Below the hem nothing is added: that is where a short garment ends.
+ */
+export function onCloth(garment: FlatGarment): FlatGarment {
+  const { width, height } = garment.raster;
+  const data = garment.raster.data.slice();
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const solid = (x: number): boolean => data[(row + x) * 4 + 3]! > 250;
+    let [from, to] = [0, width - 1];
+    while (from < width && !solid(from)) from++;
+    while (to > from && !solid(to)) to--;
+    if (from >= width) continue;
+    const middle = width >> 1;
+    let last = -1;
+    for (let x = 0; x < width; x++) {
+      if (solid(x)) last = x;
+      else {
+        // The neck opening is filled from its nearest side as well.
+        const next = x < from ? from : x > to ? to : x < middle ? last : -1;
+        if (next >= 0) data.copyWithin((row + x) * 4, (row + next) * 4, (row + next) * 4 + 4);
+      }
+    }
+    for (let x = to; x >= from; x--) if (!solid(x)) data.copyWithin((row + x) * 4, (row + x + 1) * 4, (row + x + 1) * 4 + 4);
+  }
+  return { ...garment, raster: { ...garment.raster, data } };
 }
 
 /** Reads the flat garment at a print position, smoothed. Returns alpha 0 outside it. */

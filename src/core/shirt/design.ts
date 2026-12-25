@@ -5,17 +5,22 @@
 import { hexToRgb, rgbToOklab, type Oklab } from "../image/color";
 import { seededRandom } from "../image/raster";
 
-export const SHIRT_VERSION = "1";
+/** "1" had block numbers, grey steps and side ticks. Only pictures bought with it are read that way. */
+export type ShirtVersion = "1" | "2";
+export const SHIRT_VERSION: ShirtVersion = "2";
 
 /** Garment canvas, in print units. All positions below use these units. */
 export const CANVAS = { width: 1300, height: 1440 } as const;
 /** The torso part of the shirt, laid flat. */
 export const BODY = { left: 260, right: 1040, center: 650, shoulderY: 150, hemY: 1330 } as const;
-/** The dark band near the hem, with a white rim under it that no waistband has. */
 /** Halfway down the slope from collar to sleeve, where a body gets wide. */
 export const SHOULDERS = 190;
+/** The dark band near the hem, with a white rim under it that no waistband has. */
 export const HEM_BAND = { top: 1236, bottom: 1278 } as const;
-export const NEUTRAL_STRIP = { top: 236, bottom: 290 } as const;
+/** Where the squares may start. The chest above it stays bare. */
+export const PRINT_TOP = 290;
+/** How round the corners of a square are, in print units. */
+export const CORNER = 13;
 
 export const FABRIC = "#fbfaf6";
 
@@ -50,7 +55,7 @@ export type DesignId = "blocks" | "grid" | "stripes" | "plain";
 export interface ShirtDesign {
   id: DesignId;
   name: string;
-  version: string;
+  version: ShirtVersion;
   seed: number;
   rows: number;
   cols: number;
@@ -82,12 +87,12 @@ const unpack = (row: string): InkColor[] => [...row].map((letter) => LETTER[lett
 
 const cache = new Map<string, ShirtDesign>();
 
-export function createDesign(id: DesignId, seed: number = DEFAULT_SEED): ShirtDesign {
-  const cacheKey = `${id}:${seed}`;
+export function createDesign(id: DesignId, seed: number = DEFAULT_SEED, version: ShirtVersion = SHIRT_VERSION): ShirtDesign {
+  const cacheKey = `${id}:${seed}:${version}`;
   const hit = cache.get(cacheKey);
   if (hit) return hit;
   const spec = SPECS[id];
-  const layout = BAKED[cacheKey]?.map(unpack) ?? (spec.cols === 1 ? stripeOrder(spec.rows, seed) : spec.rows === 0 ? [] : searchLayout(spec.rows, spec.cols, seed));
+  const layout = BAKED[`${id}:${seed}`]?.map(unpack) ?? (spec.cols === 1 ? stripeOrder(spec.rows, seed) : spec.rows === 0 ? [] : searchLayout(spec.rows, spec.cols, seed));
   const originX = BODY.center - ((spec.cols - 1) * spec.pitchX) / 2;
   const originY = spec.top + spec.cellH / 2;
   const marks = layout.flatMap((colors, row) =>
@@ -101,7 +106,7 @@ export function createDesign(id: DesignId, seed: number = DEFAULT_SEED): ShirtDe
     })),
   );
   const design: ShirtDesign = {
-    id, name: spec.name, version: SHIRT_VERSION, seed, rows: spec.rows, cols: spec.cols,
+    id, name: spec.name, version, seed, rows: spec.rows, cols: spec.cols,
     pitchX: spec.pitchX, pitchY: spec.pitchY, originX, originY, marks,
   };
   cache.set(cacheKey, design);

@@ -1,12 +1,12 @@
 /**
  * Halfmoon Supply, a made-up sample shop. Six garments drawn from code on the test-shirt canvas,
- * so the simulator can dress a mannequin in any of them:
- * renderGarmentTryOn(mannequin, { raster: productRaster(id, 0.5), scale: 0.5 }).
+ * so the simulator can dress a person in any of them:
+ * wearGarment(person, { raster: productRaster(id, 0.5), scale: 0.5 }).
  * No red or orange anywhere: our interface keeps those for warnings.
  */
 import type { Raster } from "@/core/image/raster";
 import { BODY } from "@/core/shirt/design";
-import { shapesToRaster, shapesToSvg, type Shape } from "@/core/shirt/shapes";
+import { shapesToRaster, shapesToSvg, withoutSeams, type Shape } from "@/core/shirt/shapes";
 import {
   darker, drawBlocks, drawCheck, drawEmblem, drawFerns, drawStripes, drawTrims, garmentPainter, HALFMOON_EMBLEM, silhouette, type Painter,
 } from "./drawings";
@@ -134,7 +134,8 @@ export function productShapes(id: string): Shape[] {
   return [...shapes];
 }
 
-function drawProduct(product: CatalogProduct): Shape[] {
+/** Draws a garment from its description. Hand it a changed description to draw a fib. */
+export function drawProduct(product: CatalogProduct): Shape[] {
   const drawing = DRAWINGS[product.id];
   const p = garmentPainter(silhouette(product.hemY));
   p.fillAll(product.baseColor);
@@ -151,4 +152,9 @@ export function productSvg(id: string, background?: string): string {
 /** Transparent outside the garment, like the test shirt. */
 export function productRaster(id: string, scale: number): Raster {
   return shapesToRaster(productShapes(id), scale);
+}
+
+/** The same garment as cloth to dress someone in. The drawn seams are left out, because a photo brings its own. */
+export function productCloth(id: string, scale: number): Raster {
+  return shapesToRaster(withoutSeams(productShapes(id)), scale);
 }

@@ -60,8 +60,8 @@ export function roughLight(image: Raster): Rgb {
   return [v, v, v];
 }
 
-/** Two bands between the numeral and the edge. A soft edge reaches about 0.2 inward, a numeral ends at 0.4. */
-const RING: readonly (readonly [number, number])[] = [-0.68, -0.54, 0.54, 0.68].flatMap((b) => [-0.65, -0.4, -0.13, 0.13, 0.4, 0.65].map((a) => [a, b] as const));
+/** Two bands between the numeral and the edge. A soft edge reaches about 0.2 inward, a numeral ends at 0.5. */
+const RING: readonly (readonly [number, number])[] = [-0.74, -0.62, 0.62, 0.74].flatMap((b) => [-0.65, -0.4, -0.13, 0.13, 0.4, 0.65].map((a) => [a, b] as const));
 
 export interface InkReading {
   /** Ink color as it would look on the design, light removed. Null when the fabric beside it cannot be read. */

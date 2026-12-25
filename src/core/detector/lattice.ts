@@ -6,7 +6,7 @@ import type { Blob } from "./segment";
 
 export interface Cell { row: number; col: number; blob: Blob }
 
-interface Link { to: number; dRow: number; dCol: number }
+interface Link { to: number; dRow: number; dCol: number; miss: number }
 
 export function buildLattice(blobs: readonly Blob[], design: ShirtDesign): Cell[] {
   const first = design.marks[0];
@@ -60,8 +60,9 @@ function largestSheet(blobs: readonly Blob[], stepX: number, stepY: number): Cel
       const back = rulers[j]![axis];
       const home = { x: blobs[j]!.center.x - back.x * steps, y: blobs[j]!.center.y - back.y * steps };
       if (closest(blobs, j, home, Math.hypot(back.x, back.y) * (0.38 + 0.06 * steps)) !== i) return;
-      links[i]!.push({ to: j, dRow, dCol });
-      links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol });
+      const miss = steps + Math.hypot(blobs[j]!.center.x - b.center.x - ruler.x * steps, blobs[j]!.center.y - b.center.y - ruler.y * steps) / Math.hypot(ruler.x, ruler.y);
+      links[i]!.push({ to: j, dRow, dCol, miss });
+      links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol, miss });
     });
   };
   /** On a turned body one column can be twice as wide as the next. The two squares themselves then say how far apart they should be. */
@@ -81,8 +82,8 @@ function largestSheet(blobs: readonly Blob[], stepX: number, stepY: number): Cel
       const j = partner(i, 1);
       if (j < 0 || links[j]!.some((l) => next(l, -1)) || partner(j, -1) !== i) return;
       const [dRow, dCol] = axis === "down" ? [1, 0] : [0, 1];
-      links[i]!.push({ to: j, dRow, dCol });
-      links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol });
+      links[i]!.push({ to: j, dRow, dCol, miss: 1 });
+      links[j]!.push({ to: i, dRow: -dRow, dCol: -dCol, miss: 1 });
     });
   };
   for (const steps of [1, 2, 3]) {
@@ -91,27 +92,26 @@ function largestSheet(blobs: readonly Blob[], stepX: number, stepY: number): Cel
     if (steps === 1) (["right", "down"] as const).forEach(connectPairs);
   }
 
-  const place = new Map<number, { row: number; col: number }>();
-  let largest: number[] = [];
-  blobs.forEach((_, start) => {
-    if (place.has(start)) return;
-    place.set(start, { row: 0, col: 0 });
-    const queue = [start];
-    for (let q = 0; q < queue.length; q++) {
-      const at = place.get(queue[q]!)!;
-      for (const link of links[queue[q]!]!) {
-        if (place.has(link.to)) continue;
-        place.set(link.to, { row: at.row + link.dRow, col: at.col + link.dCol });
-        queue.push(link.to);
-      }
+  // Join the surest links first. A later link that contradicts them, say across an arm, is the wrong one.
+  const sheet = blobs.map((_, i) => ({ members: [i] }));
+  const place = blobs.map(() => ({ row: 0, col: 0 }));
+  const sure = links.flatMap((from, i) => from.filter((l) => l.to > i).map((l) => ({ ...l, i }))).sort((a, b) => a.miss - b.miss);
+  for (const { i, to, dRow, dCol } of sure) {
+    const [a, b] = [sheet[i]!, sheet[to]!];
+    if (a === b) continue;
+    const [row, col] = [place[i]!.row + dRow - place[to]!.row, place[i]!.col + dCol - place[to]!.col];
+    for (const m of b.members) {
+      place[m] = { row: place[m]!.row + row, col: place[m]!.col + col };
+      sheet[m] = a;
     }
-    if (queue.length > largest.length) largest = queue;
-  });
+    a.members.push(...b.members);
+  }
+  const largest = sheet.reduce<number[]>((best, s) => (s.members.length > best.length ? s.members : best), []);
   // Two patches can claim one place when a link was wrong. Keep the one closer to its neighbors' size.
   const typical = median(largest.map((i) => sideOf(blobs[i]!)));
   const byPlace = new Map<string, Cell>();
   for (const i of largest) {
-    const cell = { ...place.get(i)!, blob: blobs[i]! };
+    const cell = { ...place[i]!, blob: blobs[i]! };
     const key = `${cell.row},${cell.col}`;
     const rival = byPlace.get(key);
     if (!rival || ratio(sideOf(cell.blob), typical) < ratio(sideOf(rival.blob), typical)) byPlace.set(key, cell);

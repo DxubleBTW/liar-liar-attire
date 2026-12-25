@@ -113,7 +113,6 @@ export async function readPhotoSources(cwd: string): Promise<PhotoSourceLine[]> 
 export function describePerson(personId: string, bytes: Uint8Array | null, sources: readonly PhotoSourceLine[], stoppers: string[]): string {
   const info = personInfo(personId);
   if (info.kind === "upload") return `${info.name} (${personId}): a real person.`;
-  if (info.kind !== "fictional") return `${info.name} (${personId}): ${info.label}, drawn by this app.`;
   const source = sources.find((s) => s.id === personId);
   if (!source) {
     stoppers.push(`The photo of ${info.name} is not listed in assets/people/sources.json.`);
@@ -185,8 +184,6 @@ export async function moneyLines(input: {
   purpose: CreditPurpose;
   settings: LiveSettings;
   ledger: CreditLedger;
-  approved: boolean;
-  approvalNeeded: boolean;
   stoppers: string[];
 }): Promise<string[]> {
   const { cost, purpose, settings, ledger, stoppers } = input;
@@ -215,14 +212,8 @@ export async function moneyLines(input: {
   if (!hasKey) stoppers.push("No Clothsy key is set. Add CLOTHSY_API_KEY to the environment.");
   lines.push(`Live try-ons switched on: ${settings.switchedOn ? "yes" : "no"}`);
   if (!settings.switchedOn) stoppers.push("Live try-ons are switched off. Set LIVE_TRYON_ENABLED=yes to switch them on.");
-  if (input.approvalNeeded) {
-    lines.push(`Organizer approval: ${input.approved ? "confirmed with --organizers-approved=yes" : NOT_CONFIRMED}`);
-    if (!input.approved) stoppers.push("Run again with --organizers-approved=yes once the organizers have said yes.");
-  }
   return lines;
 }
-
-export const NOT_CONFIRMED = "Not confirmed: ask the organizers whether AI-generated people may be sent";
 
 /**
  * The only way to spend: no stoppers, a person at a terminal, and "yes" typed by hand. Returns true to go on.

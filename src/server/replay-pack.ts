@@ -7,7 +7,8 @@ import path from "node:path";
 import { z } from "zod";
 import { PRODUCTS } from "@/catalog/products";
 import { ContentHashSchema, GarmentRefSchema, type ContentHash, type GarmentRef } from "@/core/domain";
-import { DRAWN_PEOPLE, FICTIONAL_PEOPLE } from "@/core/people";
+import { SENT_PEOPLE } from "@/core/people";
+import { SHIRT_VERSION, type ShirtVersion } from "@/core/shirt/design";
 import type { BlobStore } from "./contracts";
 import type { ReplayEntry } from "./providers/replay";
 import { sha256Hex } from "./store/memory-store";
@@ -34,6 +35,8 @@ export const ReplayPackEntrySchema = z
     garment: GarmentRefSchema,
     personId: z.string().min(1),
     repeat: z.number().int().min(1),
+    /** Which edition of the test shirt this is. Not used for products. */
+    shirtVersion: z.enum(["1", "2"]).default("1"),
   })
   .refine((entry) => entry.file.endsWith(`.${EXTENSION[entry.mime]}`), { message: "The file extension must match the mime type.", path: ["file"] });
 export type ReplayPackEntry = z.infer<typeof ReplayPackEntrySchema>;
@@ -78,6 +81,8 @@ export interface ReplaySummary {
   personIds: string[];
   /** The largest saved repeat of any product. */
   repeats: number;
+  /** The newest edition of the test shirt in the pack. People who only wore an older one are left out. */
+  shirtVersion: ShirtVersion;
   /** Earliest and latest capturedAt of the entries counted here. */
   from: string;
   to: string;
@@ -85,7 +90,7 @@ export interface ReplaySummary {
 
 /** The engine dresses every person in this design first and measures products against it. */
 const RULER: GarmentRef = { kind: "test-shirt", id: "blocks" };
-const PEOPLE = [...DRAWN_PEOPLE, ...FICTIONAL_PEOPLE].map((p) => p.id);
+const PEOPLE = SENT_PEOPLE.map((p) => p.id);
 
 export interface ReplayPack {
   /** What createReplayProvider needs: the saved try-on for a request key, or null. */
@@ -153,8 +158,10 @@ export function createReplayPack(folder: string, options: { warn?: (message: str
       const counted: ReplayPackEntry[] = [];
       // Products are measured against the test shirt on the same person, so without it a person has nothing to offer.
       const personIds: string[] = [];
+      const isRuler = (e: ReplayPackEntry): boolean => e.garment.kind === RULER.kind && e.garment.id === RULER.id && e.repeat === 1;
+      const shirtVersion = entries.some((e) => isRuler(e) && e.shirtVersion === SHIRT_VERSION) ? SHIRT_VERSION : "1";
       for (const id of PEOPLE) {
-        const ruler = entries.find((e) => e.personId === id && e.garment.kind === RULER.kind && e.garment.id === RULER.id && e.repeat === 1);
+        const ruler = entries.find((e) => e.personId === id && isRuler(e) && e.shirtVersion === shirtVersion);
         if (ruler && (await intact(ruler))) {
           personIds.push(id);
           counted.push(ruler);
@@ -172,7 +179,7 @@ export function createReplayPack(folder: string, options: { warn?: (message: str
       // Compared as times, because the schema allows any number of decimals and text order would then be wrong.
       const times = counted.map((e) => e.capturedAt).sort((a, b) => Date.parse(a) - Date.parse(b));
       const repeats = Math.max(...counted.filter((e) => e.garment.kind === "product").map((e) => e.repeat));
-      return { productIds, personIds, repeats, from: times[0] ?? "", to: times.at(-1) ?? "" };
+      return { productIds, personIds, repeats, shirtVersion, from: times[0] ?? "", to: times.at(-1) ?? "" };
     },
     blobs: {
       put: readOnly,

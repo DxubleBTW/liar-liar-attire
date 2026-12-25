@@ -2,13 +2,12 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runFirstLiveTest } from "@/cli/first-live-test";
-import { NOT_CONFIRMED } from "@/cli/live-session";
 import { FALLBACK_ORDER } from "@/cli/report";
 import { createLedger } from "@/server/ledger";
 import { createFileStore } from "@/server/store/file-store";
 import { FAKE_KEY, fakeClock, fakeClothsy, fakeTerminal, readyEnv, tempDir, toolDeps, type FakeClock, type FakeClothsy } from "./fakes";
 
-const GO = ["--go", "--organizers-approved=yes"];
+const GO = ["--go"];
 
 let dataDir: string;
 let remove: () => Promise<void>;
@@ -33,7 +32,7 @@ function run(args: string[], options: { env?: Record<string, string | undefined>
 const creditsUsed = async (): Promise<number> => (await createLedger(createFileStore(dataDir).records, { budget: 100 }).summary()).used;
 
 describe("first live test: refusing", () => {
-  it("prints the plan and refuses without a key, approval or switch, with this exact text", async () => {
+  it("prints the plan and refuses without a key or switch, with this exact text", async () => {
     const { terminal, done } = run([], { env: { LIVE_CREDIT_BUDGET: "100", DATA_DIR: dataDir } });
     expect(await done).toBe(1);
     expect(terminal.lines.join("\n")).toBe(
@@ -46,38 +45,27 @@ describe("first live test: refusing", () => {
         "  Person C (p3): p3.jpg. Fictional AI-generated person, made with OpenAI built-in image generation in Codex on 2026-12-24.",
         "",
         "Garments:",
-        "  blocks: White short-sleeve T-shirt printed with a grid of large numbered colored squares",
-        "  grid: White short-sleeve T-shirt printed with a fine grid of numbered colored squares",
-        "  stripes: White short-sleeve T-shirt with 13 wide horizontal stripes in different colors",
+        "  blocks: Colorful squares print T-shirt",
+        "  grid: Small numbered squares print T-shirt",
+        "  stripes: Wide multicolor stripes T-shirt",
         "",
         "Cost: 6 credits for 6 try-ons.",
         'Credits: 0 of 100 used, 100 left. For "first-test": 0 of 6 used.',
         "Clothsy key present: no",
         "Live try-ons switched on: no",
-        "Organizer approval: Not confirmed: ask the organizers whether AI-generated people may be sent",
         "",
         "Before this can be sent:",
         "  - No Clothsy key is set. Add CLOTHSY_API_KEY to the environment.",
         "  - Live try-ons are switched off. Set LIVE_TRYON_ENABLED=yes to switch them on.",
-        "  - Run again with --organizers-approved=yes once the organizers have said yes.",
       ].join("\n"),
     );
     expect(fake.createCalls).toBe(0);
   });
 
   it("without --go only shows the plan, even when everything is ready", async () => {
-    const { terminal, done } = run(["--organizers-approved=yes"]);
+    const { terminal, done } = run([]);
     expect(await done).toBe(0);
     expect(terminal.lines.at(-1)).toBe("Nothing was sent. Run again with --go to spend the credits.");
-    expect(terminal.questions).toEqual([]);
-    expect(fake.createCalls).toBe(0);
-  });
-
-  it("refuses without organizer approval and never asks", async () => {
-    const { terminal, done } = run(["--go"]);
-    expect(await done).toBe(1);
-    expect(terminal.text).toContain(NOT_CONFIRMED);
-    expect(terminal.lines).toContain("Stopped before spending anything:");
     expect(terminal.questions).toEqual([]);
     expect(fake.createCalls).toBe(0);
   });

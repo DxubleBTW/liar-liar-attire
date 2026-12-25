@@ -5,8 +5,8 @@ import { median, type Raster } from "@/core/image/raster";
 import { COLOR_KEYS, COLOR_LAB, createDesign, type DesignId, type InkColor } from "@/core/shirt/design";
 import { CALM, type Harmless, type Lie } from "@/sim/changes";
 import { eraseLogo, type FlatGarment } from "@/sim/garments";
-import { MANNEQUINS } from "@/sim/people";
-import { renderGarmentTryOn, renderPerson, renderShirtTryOn, type SimulatedTryOn, type TrueMark } from "@/sim/render";
+import { MANNEQUINS } from "../drawn/people";
+import { renderGarmentTryOn, renderPerson, renderShirtTryOn, type SimulatedTryOn, type TrueMark } from "../drawn/render";
 
 const design = createDesign("blocks");
 const render = (lies: readonly Lie[] = [], harmless: Partial<Harmless> = {}, who = 0, seed = 1): SimulatedTryOn =>

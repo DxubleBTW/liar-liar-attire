@@ -7,11 +7,15 @@ import { isDone, type Audit } from "@/core/domain";
 import { personInfo } from "@/core/people";
 import { photoUrl, pictureUrl } from "@/sample/urls";
 import { mayEdit, loadAudit } from "@/ui/audit-data";
-import { CHECK_NAME, EvidenceRow, pictureLabel, sourceLine } from "@/ui/bits";
+import { byUrgency, CHECK_NAME, EvidenceRow, pictureLabel, sourceLine } from "@/ui/bits";
 import { DecisionPanel } from "@/ui/decision-panel";
-import { Drawing } from "@/ui/drawing";
 import { EvidencePicture, type View } from "@/ui/evidence-picture";
 import { focusOn } from "@/ui/focus";
+import { OutcomeIcon } from "@/ui/icons";
+import { Flat, Hanging } from "@/ui/garment";
+import { morphName } from "@/ui/morph";
+import { Spotlight } from "@/ui/spotlight";
+import { Title } from "@/ui/title";
 
 type Props = { params: Promise<{ id: string; product: string; person: string }>; searchParams: Promise<{ try?: string | string[] }> };
 const load = async ({ params }: Pick<Props, "params">) => {
@@ -55,65 +59,65 @@ export default async function EvidencePage(props: Props) {
   ] : [];
 
   return (
-    <div className="wrap pt-8">
+    <div className="wrap pt-3">
       <nav aria-label="Previews" className="no-print flex flex-wrap items-center justify-between gap-x-3">
         <Link href={`/audits/${audit.id}`} className="block min-h-11 max-w-full content-center truncate underline">Back to {audit.name}</Link>
         <span className="flex gap-5 max-sm:w-full"><Link href={before} className="min-h-11 content-center underline">Previous</Link><Link href={after} className="min-h-11 content-center underline">Next</Link></span>
       </nav>
-      <h1 className="mt-4 text-[clamp(2rem,4vw,3.2rem)]">{product.name} on {person.name}</h1>
+      <Title long className="mt-3">{`${product.name} on ${person.name}`}</Title>
 
       {run && c.decision ? (
-        <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-          <div>
+        <Spotlight className="mt-8 grid gap-x-14 gap-y-10 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="lg:sticky lg:top-5 lg:self-start">
             {c.runs.length > 1 ? (
               <nav aria-label="Tries of this pair" className="no-print mb-4">
-                <p className="text-[0.95rem] text-soft">We ran this pair {c.runs.length} times. The verdict counts every try.</p>
+                <p className="text-base text-soft">We ran this pair {c.runs.length} times. The verdict counts every try.</p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {c.runs.map((r) => (
                     <li key={r.id}>
                       {isDone(r) ? (
-                        <Link href={`?try=${r.repeat}`} scroll={false} aria-current={r === run ? "true" : undefined} className={`inline-flex min-h-11 items-center border-2 px-3.5 font-semibold no-underline ${r === run ? "border-ink bg-ink text-sheet" : "border-line bg-sheet hover:border-ink"}`}>Try {r.repeat}{r === lead ? ", behind the verdict" : ""}</Link>
-                      ) : <span className="inline-flex min-h-11 items-center border-2 border-line px-3.5 text-soft">Try {r.repeat} failed{r.state.status === "failed" ? `: ${r.state.failure.message}` : ""}</span>}
+                        <Link href={`?try=${r.repeat}`} scroll={false} aria-current={r === run ? "true" : undefined} className="pick">Try {r.repeat}{r === lead ? ", behind the verdict" : ""}</Link>
+                      ) : <span className="inline-flex min-h-11 items-center px-3 text-soft">Try {r.repeat} failed{r.state.status === "failed" ? `: ${r.state.failure.message}` : ""}</span>}
                     </li>
                   ))}
                 </ul>
               </nav>
             ) : null}
             <EvidencePicture
-              views={views} width={run.state.reading.imageWidth} height={run.state.reading.imageHeight} marks={[]}
+              name={morphName(audit.id, product.id, person.id)} views={views} width={run.state.reading.imageWidth} height={run.state.reading.imageHeight} marks={[]}
               focus={shirt ? focusOn(shirt.state.reading.marks.flatMap((m) => (m.quad ? [m.quad] : [])), run.state.reading.imageWidth, run.state.reading.imageHeight) : null}
-              regions={run.state.reading.findings.filter((f) => f.outcome === "changed").flatMap((f) => f.regions.map((quad) => ({ quad, name: CHECK_NAME[f.check] })))}
+              regions={run.state.reading.findings.filter((f) => f.outcome === "changed").flatMap((f) => f.regions.map((quad) => ({ quad, name: CHECK_NAME[f.check], light: f.check })))}
             />
-            <p className="mt-3 text-[0.95rem] text-soft">{sourceLine(run.state.source)}</p>
+            <p className="mt-3 text-base text-soft">{sourceLine(run.state.source)}</p>
           </div>
           <div>
             <DecisionPanel auditId={audit.id} productId={product.id} personId={person.id} decision={c.decision} saved={c.override} setAside={c.setAside} canEdit={await mayEdit(audit.id)} />
 
             <section className="mt-12" aria-labelledby="own">
-              <div className="grid grid-cols-[6.5rem_1fr] items-end gap-5">
-                <div className="bg-sheet p-2"><Drawing garment={product.id} title={`${product.name}, the real product`} /></div>
-                <div><h2 id="own" className="text-2xl">What we see on the product</h2><p className="mt-1 text-soft">Compared with this drawing of the real garment.</p></div>
+              <div className="grid grid-cols-[7rem_1fr] items-center gap-5">
+                {audit.mode === "simulated" ? <div className="h-40"><Hanging product={product.id} alt={`${product.name}, the real product`} sizes="112px" /></div> : <Flat garment={product.id} alt={`${product.name}, the picture we sent to Clothsy`} sizes="112px" />}
+                <div><h2 id="own" className="small-heading">What we see on the product</h2><p className="mt-2 text-soft">Compared with the real garment, shown here.</p></div>
               </div>
-              <ul className="mt-5">{run.state.reading.findings.map((f) => <EvidenceRow key={f.check} finding={f} />)}</ul>
-              <p className="border-t border-line pt-4 text-[0.95rem] text-soft">Not part of this check: sleeves, the shape of the neckline, how the fabric feels, and whether it fits. A try-on picture cannot prove fit.</p>
+              <ul className="mt-5">{byUrgency(run.state.reading.findings).map((f) => <EvidenceRow key={f.check} finding={f} />)}</ul>
+              <p className="border-t border-line pt-4 text-base text-soft">Not part of this check: sleeves, the shape of the neckline, how the fabric feels, and whether it fits. A try-on picture cannot prove fit.</p>
             </section>
 
-            <section className="mt-12 border-t-2 border-ink pt-6" aria-labelledby="ruler">
-              <h2 id="ruler" className="text-2xl">What the test shirt says about {person.name}</h2>
+            <section className="mt-14" aria-labelledby="ruler">
+              <h2 id="ruler" className="small-heading">What the test shirt says about {person.name}</h2>
               <p className="mt-1 text-soft">This is separate evidence. It tells how the engine treats clothes on this person. It is not proof about this product.</p>
               {shirt ? (
                 <>
                   <ul className="mt-4 flex flex-wrap gap-2">
-                    {shirt.state.reading.findings.map((f) => <li key={f.check} className={`px-2.5 py-1 font-semibold ${f.outcome === "ok" ? "bg-calm-wash text-calm" : f.outcome === "changed" ? "bg-scorch-wash text-scorch-ink" : "bg-line text-ink"}`}>{CHECK_NAME[f.check]}: {f.outcome === "ok" ? "true" : f.outcome === "changed" ? "changed" : "not readable"}</li>)}
+                    {shirt.state.reading.findings.map((f) => <li key={f.check} className={`inline-flex items-center gap-2 rounded-[10px] py-1 pl-1 pr-3 font-semibold ${f.outcome === "ok" ? "bg-good-wash text-good-ink" : f.outcome === "changed" ? "bg-bad-wash text-bad-ink" : "bg-chip"}`}><OutcomeIcon outcome={f.outcome} />{CHECK_NAME[f.check]}{f.outcome === "ok" ? <span className="sr-only"> matches</span> : f.outcome === "changed" ? " changed" : " not readable"}</li>)}
                   </ul>
                   <Link href={`/audits/${audit.id}/shirt/${person.id}`} className="mt-3 inline-flex min-h-11 items-center underline">Look at the test shirt on {person.name}</Link>
                 </>
               ) : <p className="mt-3">There is no test-shirt picture for this person yet.</p>}
             </section>
           </div>
-        </div>
+        </Spotlight>
       ) : (
-        <div className="mt-8 max-w-xl border-l-4 border-tape pl-5">
+        <div className="box box-note mt-8 max-w-xl">
           <p className="text-xl font-semibold">{failed?.state.status === "failed" ? "This try-on did not work" : "This preview is not ready yet"}</p>
           <p className="mt-1">{failed?.state.status === "failed" ? `${failed.state.failure.message} Your shop shows the normal product photo until it does.` : "Keep the check open and it will finish. Until then your shop shows the normal product photo."}</p>
           <Link href={`/audits/${audit.id}`} className="btn mt-5">Back to the check</Link>

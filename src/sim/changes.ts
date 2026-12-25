@@ -1,6 +1,6 @@
 import type { InkColor } from "@/core/shirt/design";
 
-export const SIMULATOR_VERSION = "1";
+export const SIMULATOR_VERSION = "2";
 
 /** Changes an honest try-on must not make. Each one has a known right answer. */
 export type Lie =
@@ -42,6 +42,10 @@ export interface Harmless {
   jpegQuality: number;
 }
 
+/** The photo as it is: only a trace of grain on the print. */
+export const STEADY: Harmless = {
+  folds: 0, gradient: 0, warmth: 0, exposure: 1, blur: 0, noise: 0.8, shadow: 0, cropBottom: 0, arm: "none", jpegQuality: 90,
+};
 export const CALM: Harmless = {
   folds: 0.25, gradient: 0.12, warmth: 0, exposure: 1, blur: 0.5, noise: 1.5, shadow: 0, cropBottom: 0, arm: "none", jpegQuality: 92,
 };

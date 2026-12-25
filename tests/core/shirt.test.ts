@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { hexToRgb, rgbToOklab, toOklch } from "@/core/image/color";
 import {
-  BAKED, BODY, createDesign, DEFAULT_SEED, HEM_BAND, NEUTRAL_STRIP, PALETTE, searchLayout, type DesignId, type InkColor, type ShirtDesign,
+  BAKED, BODY, createDesign, DEFAULT_SEED, HEM_BAND, PRINT_TOP, PALETTE, searchLayout, type DesignId, type InkColor, type ShirtDesign,
 } from "@/core/shirt/design";
 import { shapesToRaster, shapesToSvg, shirtShapes } from "@/core/shirt/shapes";
 
@@ -76,12 +76,12 @@ describe("test shirt layout", () => {
     expect(clashes).toEqual([]);
   });
 
-  it.each(PRINTED)("keeps every %s mark inside the body, below the neutral strip and above the hem band", (id) => {
+  it.each(PRINTED)("keeps every %s mark inside the body, below the neckline and above the hem band", (id) => {
     const design = createDesign(id);
     expect(design.marks.length).toBeGreaterThan(0);
     for (const { id: markId, rect } of design.marks) {
       expect({ markId, inside: rect.x >= BODY.left && rect.x + rect.w <= BODY.right }).toEqual({ markId, inside: true });
-      expect({ markId, below: rect.y >= NEUTRAL_STRIP.bottom, above: rect.y + rect.h <= HEM_BAND.top }).toEqual({ markId, below: true, above: true });
+      expect({ markId, below: rect.y >= PRINT_TOP, above: rect.y + rect.h <= HEM_BAND.top }).toEqual({ markId, below: true, above: true });
     }
   });
 });
@@ -97,7 +97,7 @@ describe("test shirt drawing", () => {
     const raster = shapesToRaster(shapes, scale);
     for (const mark of design.marks) {
       const { x, y, w, h } = mark.rect;
-      const tag = new RegExp(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="(#[0-9a-f]{6})"/>`).exec(svg);
+      const tag = new RegExp(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"(?: rx="[0-9.]+")? fill="(#[0-9a-f]{6})"/>`).exec(svg);
       expect({ id: mark.id, svg: tag?.[1] }).toEqual({ id: mark.id, svg: PALETTE[mark.color] });
       const want = [...hexToRgb(PALETTE[mark.color]), 255];
       for (const [fx, fy] of CORNERS) {

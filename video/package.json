@@ -33,6 +33,7 @@
     "dev": "remotion studio",
     "check": "tsc --noEmit",
     "cloth": "node cloth/sim.mjs",
+    "captions": "node --experimental-transform-types --no-warnings captions.ts",
     "cues": "node --experimental-transform-types --no-warnings sound/cues.ts",
     "sound": "uv run --with numpy --with scipy --with soundfile --with pyloudnorm python sound/make.py",
     "shots": "node shots.mjs",

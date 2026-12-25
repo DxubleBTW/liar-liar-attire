@@ -271,7 +271,7 @@ def eight(p):
             p.circle(x + 178 + cx * s, y + 46 + cy * s, rx * s, ORANGE, ry=ry * s, w=4.4)
         p.write(x + 163, y + 246, name, 27, anchor="middle", bold=True, fit=312)
         p.write(x + 163, y + 284, note, 23, GRAY, "middle", fit=310)
-    last(p, "All eight are from 29 real try-ons. The checker now catches seven.", "The small number still gets past it. It was fixed on these same pictures, so this is no score.", y=904)
+    last(p, "All eight are from 31 real try-ons. The checker now catches seven.", "The small number still gets past it. It was fixed on these same pictures, so this is no score.", y=904)
 
 
 def skirt(p, x, y, s):

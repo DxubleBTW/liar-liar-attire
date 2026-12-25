@@ -37,7 +37,8 @@
     "cues": "node --experimental-transform-types --no-warnings sound/cues.ts",
     "sound": "uv run --with numpy --with scipy --with soundfile --with pyloudnorm python sound/make.py",
     "shots": "node shots.mjs",
-    "film": "remotion render Film out/film.mp4 --gl=angle --concurrency=7 --crf=15 --audio-bitrate=256k"
+    "film": "remotion render Film out/film.mp4 --gl=angle --concurrency=7 --crf=15 --audio-bitrate=256k",
+    "finish": "sh finish.sh out/film.mp4"
   },
   "allowScripts": {
     "esbuild": false

@@ -21,8 +21,10 @@ uv run --python 3.11 --with torch==2.6.0 --with torchaudio==2.6.0 --with soundfi
 for name in hang drop rise worn-a worn-b worn-c worn-d worn-e; do npm run cloth -- $name; done
 node app.mjs take && uv run --with pillow python app-cut.py take
 npm run cues && npm run sound
-npm run film
+npm run film && npm run finish && npm run captions
 ```
+
+`finish` turns the raw render into the file to upload, a small copy for a phone and the thumbnail. All of them land in `out`.
 
 `npm run dev` opens the film in Remotion Studio. `npm run shots -- sheet.jpg 1.5 12 30-34@0.5` puts frames from those seconds on one sheet.
 
@@ -32,4 +34,5 @@ npm run film
 - The half moon that turns into a full moon in the second scene is an example, not a result.
 - The counts 19, 2 and 9 come from the sample check in the app. The update with 1 better and 3 worse is simulated too, and the film says so.
 - The numbers 198, 188, 10, 167 and 193 come from blind tests on simulated pictures. The How we measure page of the app lists them.
+- The screen recording in the last scene shows the app that is online. The site has no Clothsy key, so the pictures it checks there are simulated.
 - Nobody was filmed and no person was generated for the film.

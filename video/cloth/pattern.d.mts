@@ -1,0 +1,2 @@
+export const CUT: { neck: number; front: number; back: number; shoulder: [number, number]; cuffTop: [number, number]; cuffLow: [number, number]; pit: [number, number]; hem: [number, number]; deep: number };
+export function shirt(): { pos: [number, number, number][]; uv: [number, number][]; side: number[]; node: number[]; faces: [number, number, number][]; neck: number[]; hem: number[]; cuffs: [number[], number[]] };

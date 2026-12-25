@@ -6,5 +6,5 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   { rules: { "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", ignoreRestSiblings: true }] } },
-  globalIgnores([".next/**", ".open-next/**", ".wrangler/**", "out/**", "coverage/**", "next-env.d.ts", ".worktrees/**", ".notes/**", ".data/**", ".data-e2e/**", "test-results/**", "playwright-report/**"]),
+  globalIgnores([".next/**", ".open-next/**", ".wrangler/**", "out/**", "coverage/**", "next-env.d.ts", ".worktrees/**", "video/**", ".notes/**", ".data/**", ".data-e2e/**", "test-results/**", "playwright-report/**"]),
 ]);

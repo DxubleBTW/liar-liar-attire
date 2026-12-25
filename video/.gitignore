@@ -1,0 +1,11 @@
+node_modules
+out
+.env
+public/voice
+public/cloth
+public/photos
+public/sound
+public/app.mp4
+voice/raw
+__pycache__
+public/app/

@@ -18,7 +18,7 @@ npx wrangler deploy
 cd .open-next/address && npx wrangler pages deploy
 ```
 
-`preview:cloudflare` runs the site in Cloudflare's own runtime at http://localhost:3310. The browser tests use that address, so `npm run test:e2e` tests this build while the preview runs. Stop it before you deploy.
+`preview:cloudflare` runs the site in Cloudflare's own runtime at http://localhost:3310. The browser tests use that address, so `npm run test:e2e` tests this build while the preview runs. Stop it before you deploy. To test the site that is online, set `E2E_URL` to its address first. Each run starts a few of the 10 checks a visitor gets per hour.
 
 The first deploy puts the site itself online, with the settings in `wrangler.jsonc`. The second puts its address online, with the settings in `cloudflare/address/wrangler.jsonc`. When you use another name, change `ADDRESS` in `cloudflare/worker.ts` and `metadataBase` in `src/app/layout.tsx` too.
 

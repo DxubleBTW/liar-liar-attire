@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3310;
-const baseURL = `http://localhost:${PORT}`;
+/** Set E2E_URL to test a site that already runs, like the one online. */
+const running = process.env.E2E_URL;
+const baseURL = running ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -14,7 +16,7 @@ export default defineConfig({
     { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } } },
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
-  webServer: {
+  ...(!running && { webServer: {
     // The finished build, not `next dev`: it is what people get, and it can run while a dev server is open.
     command: `npx next build && npx next start -p ${PORT}`,
     url: baseURL,
@@ -26,5 +28,5 @@ export default defineConfig({
       LIVE_TRYON_ENABLED: "no",
       CLOTHSY_API_KEY: "",
     },
-  },
+  } }),
 });

@@ -4,14 +4,13 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { Clothsy } from "clothsy-ai";
 import { z } from "zod";
 import { personInfo } from "@/core/people";
 import { CREDIT_PLAN, type CreditLedger, type CreditPurpose, type TryOnProvider } from "@/server/contracts";
-import { resultHostsOf } from "@/server/app";
+import type { LiveWiring } from "@/server/app";
+import type { Cost } from "@/server/cost";
 import { createLedger } from "@/server/ledger";
-import type { fetchImage } from "@/server/net/safe-fetch";
-import { createClothsyClient, createLiveProvider } from "@/server/providers/live";
+import { createLiveProvider } from "@/server/providers/live";
 import { requestKey, type RoundedRequest } from "@/server/providers/request-key";
 import { createFileStore } from "@/server/store/file-store";
 import { sha256Hex, type Store } from "@/server/store/memory-store";
@@ -36,19 +35,6 @@ export function readSettings(env: Record<string, string | undefined>, cwd: strin
     dataDir: env.DATA_DIR || path.join(cwd, ".data"),
   };
 }
-
-/** How a tool reaches Clothsy. Tests pass a client with a fake fetch and a fake download. */
-export interface LiveWiring {
-  makeClient(apiKey: string): Clothsy;
-  resultHosts: readonly string[];
-  fetchResult?: typeof fetchImage;
-}
-
-export const realWiring = (env: Record<string, string | undefined>): LiveWiring => ({
-  makeClient: (apiKey) => createClothsyClient(apiKey),
-  // Same host list as the web app, so both download results from the same places.
-  resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
-});
 
 /** Everything a tool run needs from outside. */
 export interface ToolDeps {
@@ -124,38 +110,6 @@ export function describePerson(personId: string, bytes: Uint8Array | null, sourc
 }
 
 // ------------------------------------------------------------------ cost
-export interface Cost {
-  /** Try-ons in the plan. */
-  total: number;
-  /** The most that can be charged: new, refunded, discarded and unsure try-ons. The rest are surely paid for. */
-  toPay: number;
-  /**
-   * How many of toPay may already be paid: reserved with no try-on id, because a create may have gone out
-   * before the run stopped. Sending the same Idempotency-Key again costs nothing if it did.
-   * The ledger already counts these as used.
-   */
-  unsure: number;
-}
-
-/**
- * Counts what may still be charged. A refunded or discarded entry buys a new attempt. A reserved entry with a
- * try-on id is polled, not bought again; one without may or may not have reached Clothsy.
- */
-export async function costOf(requests: readonly RoundedRequest[], ledger: CreditLedger): Promise<Cost> {
-  const keys = [...new Set(requests.map(requestKey))];
-  let toPay = 0;
-  let unsure = 0;
-  for (const key of keys) {
-    const entry = await ledger.find(key);
-    if (!entry || entry.state === "refunded" || entry.state === "discarded") toPay++;
-    else if (entry.state === "reserved" && entry.tryOnId === null) {
-      toPay++;
-      unsure++;
-    }
-  }
-  return { total: keys.length, toPay, unsure };
-}
-
 export interface Reuse {
   /** Try-ons in the plan that get a saved picture instead of a new one. */
   count: number;

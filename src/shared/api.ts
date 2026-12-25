@@ -7,7 +7,7 @@ import { AuditSchema, FailureSchema, ModeSchema, ReadingSchema, SourceSchema, Ve
 
 export const ApiErrorSchema = z.object({
   error: z.object({
-    code: z.enum(["bad-request", "not-found", "too-many-requests", "too-large", "bad-image", "consent-needed", "live-off", "conflict", "read-only", "server"]),
+    code: z.enum(["bad-request", "not-found", "too-many-requests", "too-large", "bad-image", "consent-needed", "live-off", "wrong-code", "conflict", "read-only", "server"]),
     message: z.string(),
     /** Seconds to wait, on too-many-requests only. */
     retryAfter: z.number().int().positive().optional(),
@@ -24,11 +24,15 @@ const auditFields = {
   baselineId: z.string().regex(/^[a-z0-9-]{3,64}$/).nullable().default(null),
 };
 
-/** Live audits are started from the command line only, where the cost is shown and confirmed. */
+/** A live check started in the browser with the judge code. Every other live check belongs to the command line. */
+export const isJudgeCheck = (id: string): boolean => id.startsWith("judge-");
+
 export const NewAuditSchema = z.discriminatedUnion("mode", [
   z.strictObject({ ...auditFields, mode: z.literal("simulated"), scenario: z.enum(["first", "update"]), control: z.boolean().default(true) }),
   // Saved results hold no plain white shirt, so control defaults to false here and the route refuses true.
   z.strictObject({ ...auditFields, mode: z.literal("replay"), control: z.boolean().default(false) }),
+  // Real try-ons, for a judge with the code. Kept small, because each picture costs a credit.
+  z.strictObject({ mode: z.literal("live"), code: z.string().max(100), name: auditFields.name, productIds: z.array(z.string()).min(1).max(2), personIds: z.array(z.string()).length(1) }),
 ]);
 export type NewAuditInput = z.input<typeof NewAuditSchema>;
 

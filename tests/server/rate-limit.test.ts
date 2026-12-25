@@ -112,6 +112,27 @@ describe("createDailyCap", () => {
     expect(await cap.take()).toEqual({ ok: true, left: 0, day: "2026-12-25" });
   });
 
+  it("takes several at once, all or nothing", async () => {
+    const { records } = createMemoryStore();
+    const cap = createDailyCap(records, { name: "credits", limit: 5, now: day("2026-12-24T12:00:00Z") });
+    expect(await cap.take(3)).toEqual({ ok: true, left: 2, day: "2026-12-24" });
+    expect(await cap.take(3)).toEqual({ ok: false, left: 2, day: "2026-12-24" });
+    expect(await cap.take(2)).toEqual({ ok: true, left: 0, day: "2026-12-24" });
+  });
+
+  it("says what is left without taking, starts again each day, and lets nothing through when the record is damaged", async () => {
+    const { records } = createMemoryStore();
+    let iso = "2026-12-24T12:00:00Z";
+    const cap = createDailyCap(records, { name: "credits", limit: 5, now: () => new Date(iso) });
+    expect(await cap.left()).toBe(5);
+    await cap.take(4);
+    expect([await cap.left(), await cap.left()]).toEqual([1, 1]);
+    iso = "2026-12-25T00:00:00Z";
+    expect(await cap.left()).toBe(5);
+    await records.write("daily-caps", "credits", { used: "many" });
+    expect(await cap.left()).toBe(0);
+  });
+
   it("does not apply a delayed refund to a new UTC day", async () => {
     const { records } = createMemoryStore();
     let iso = "2026-12-24T23:59:59.999Z";

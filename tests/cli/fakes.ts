@@ -7,8 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { Clothsy } from "clothsy-ai";
 import sharp from "sharp";
-import type { LiveWiring, ToolDeps } from "@/cli/live-session";
+import type { ToolDeps } from "@/cli/live-session";
 import type { Clock, Terminal } from "@/cli/terminal";
+import type { LiveWiring } from "@/server/app";
 
 export const FAKE_KEY = "clothsy_live_FAKE_9f3c2a7d1e5b4c6a";
 const BASE = "https://clothsy.fake.invalid/api/v1";

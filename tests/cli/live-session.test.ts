@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { confirmSpend, costOf, moneyLines, readSettings, type Cost } from "@/cli/live-session";
+import { confirmSpend, moneyLines, readSettings } from "@/cli/live-session";
+import { costOf, type Cost } from "@/server/cost";
 import { createPollPacer, MAX_POLLS_PER_MINUTE, pollGap } from "@/cli/poll-pace";
 import { POLL_MS } from "@/cli/first-live-test";
 import type { ImageInput, TryOnRequest } from "@/server/contracts";

@@ -28,7 +28,7 @@ async function readForm(request: Request, bytes: Uint8Array): Promise<FormData |
 export const getLiveStatus = (app: App) => (): Promise<Response> =>
   guarded("GET /api/live", async () => {
     await app.tries.sweep();
-    return json(app.tries.status(app.tries.available ? await app.limits.liveLeftToday() : 0));
+    return json(app.tries.status(app.tries.available ? await app.limits.liveDaily.left() : 0));
   });
 
 export const postLive = (app: App) => (request: Request): Promise<Response> =>

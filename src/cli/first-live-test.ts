@@ -11,11 +11,12 @@ import { personInfo } from "@/core/people";
 import { compareDesigns, type DesignComparison, type DesignSample } from "@/core/shirt/compare";
 import type { DesignId } from "@/core/shirt/design";
 import type { ImageInput, TryOnProgress, TryOnRequest } from "@/server/contracts";
+import { costOf } from "@/server/cost";
 import { garmentInput, titleOf } from "@/server/garments";
 import { measure } from "@/server/measure";
 import { createPhotoSource } from "@/server/photos";
 import {
-  confirmSpend, costOf, describePerson, moneyLines, openSession, readPhotoSources, seconds, type ToolDeps,
+  confirmSpend, describePerson, moneyLines, openSession, readPhotoSources, seconds, type ToolDeps,
 } from "./live-session";
 import { FALLBACK_ORDER, firstTestReport, type LostDesign, type PairResult } from "./report";
 import { errorText, redacting, type Terminal } from "./terminal";

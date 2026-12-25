@@ -1,15 +1,16 @@
 /** Audits: create, read, run, retry a run, delete, decide by hand and export. The sample audits can be read and exported only. */
+import { randomBytes } from "node:crypto";
 import type { z } from "zod";
 import { PRODUCTS } from "@/catalog/products";
 import { cell, exportRows, leadRun, sameKind } from "@/core/audit";
 import type { ShirtVersion } from "@/core/shirt/design";
-import { AuditSchema, cellKey, type Audit } from "@/core/domain";
+import { AuditSchema, cellKey, type Audit, type Run } from "@/core/domain";
 import { auditToJson, rowsToCsv } from "@/core/export";
-import { personName, SAMPLE_PEOPLE } from "@/core/people";
-import { NewAuditSchema, OverrideInputSchema } from "@/shared/api";
+import { personName, SAMPLE_PEOPLE, SENT_PEOPLE } from "@/core/people";
+import { isJudgeCheck, NewAuditSchema, OverrideInputSchema } from "@/shared/api";
 import type { App } from "@/server/app";
 import { editCookie } from "@/server/audit-keys";
-import { AuditMissing, RunMissing, RunNotRetryable } from "@/server/engine";
+import { AuditMissing, newRuns, RunMissing, RunNotRetryable, type NewAudit } from "@/server/engine";
 import {
   apiError, badRequest, clientKey, decodeParam, guarded, json, limit, MESSAGES, noContent, notFound, readJson, safeFileName, wrongOrigin,
 } from "@/server/http";
@@ -45,6 +46,7 @@ export const createAudit = (app: App) => (request: Request): Promise<Response> =
     if (!body.ok) return body.reply;
     const input = body.value;
     if (!unique(input.productIds) || !input.productIds.every(isProduct)) return badRequest("Please pick products from this shop's catalog, each one once.");
+    if (input.mode === "live") return startJudgeCheck(app, request, input);
     let shirtVersion: ShirtVersion | undefined;
     if (input.mode === "simulated") {
       if (!unique(input.personIds) || !input.personIds.every(isSamplePerson)) return badRequest("A simulated check can use the people in the sample set only, each one once.");
@@ -63,8 +65,29 @@ export const createAudit = (app: App) => (request: Request): Promise<Response> =
       name: input.name, mode: input.mode, ...(input.mode === "simulated" ? { scenario: input.scenario } : {}), productIds: input.productIds, personIds: input.personIds,
       repeats: input.repeats, control: input.control, baselineId: input.baselineId, ...(shirtVersion ? { shirtVersion } : {}),
     });
-    return json({ audit }, 201, { "set-cookie": editCookie(request, audit.id, await app.auditKeys.issue(audit.id)) });
+    return created(app, request, audit);
   });
+
+const created = async (app: App, request: Request, audit: Audit): Promise<Response> =>
+  json({ audit }, 201, { "set-cookie": editCookie(request, audit.id, await app.auditKeys.issue(audit.id)) });
+
+/** Real try-ons on one of our own test photos. Nothing is sent yet: the first advance call starts them. */
+async function startJudgeCheck(app: App, request: Request, input: Extract<NewAuditBody, { mode: "live" }>): Promise<Response> {
+  if (!app.judges.offered) return apiError(503, "live-off", "Live try-ons are turned off here.");
+  if (!app.judges.fits(input.code)) return apiError(403, "wrong-code", "That judge code does not fit. Check it and try again.");
+  if (!input.personIds.every((id) => SENT_PEOPLE.some((p) => p.id === id))) return badRequest("Please pick one of the people on the page.");
+  const plan: NewAudit = { id: `judge-${randomBytes(9).toString("hex")}`, name: input.name, mode: "live", productIds: input.productIds, personIds: input.personIds };
+  return (await creditRefusal(app, newRuns(plan))) ?? created(app, request, await app.engine.create(plan));
+}
+
+/** Sets credits aside for what is not paid yet, or says why these runs cannot start. */
+async function creditRefusal(app: App, runs: readonly Run[]): Promise<Response | null> {
+  switch (await app.judges.allow(runs)) {
+    case "yes": return null;
+    case "not-today": return apiError(409, "live-off", "Today's live try-ons are used up, or too few are left for this check. Pick fewer products or come back tomorrow.");
+    case "used-up": return apiError(409, "live-off", "The credits for live try-ons on this site are used up. The saved Clothsy results are still free to play back.");
+  }
+}
 
 /**
  * A replay audit may only ask for what the pack holds, so every run plays back a saved result. No new photo is
@@ -133,9 +156,10 @@ export const advanceAudit = (app: App) => (request: Request, params: Promise<IdP
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
     try {
-      // Live checks are paid for and driven from the command line. A page only watches them.
+      // A page drives a judge check, a step at a time. Other live checks belong to the command line, so it only watches.
       const watched = await app.engine.get(id);
-      if (watched?.mode === "live") return json({ audit: watched });
+      const drives = watched?.mode !== "live" || (isJudgeCheck(id) && app.judges.offered && app.limits.judgeSteps.take(id).ok);
+      if (!drives) return json({ audit: watched });
       return json({ audit: await app.engine.advance(id, ADVANCE_MS) });
     } catch (error) {
       if (error instanceof AuditMissing) return noAudit();
@@ -159,10 +183,15 @@ export const retryRun = (app: App) => (request: Request, params: Promise<RunPara
     if (!audit) return noAudit();
     const refused = await notYours(app, request, id);
     if (refused) return refused;
-    // Another try can cost a credit, and only the command line shows the price and asks first.
-    if (audit.mode === "live") return apiError(409, "conflict", "Paid try-ons are tried again from the command line, where the price is shown first.");
+    const runId = decodeParam(run);
+    if (audit.mode === "live") {
+      // Another try can cost a credit, and only the command line shows the price and asks first.
+      if (!isJudgeCheck(id) || !app.judges.offered) return apiError(409, "conflict", "Paid try-ons are tried again from the command line, where the price is shown first.");
+      const spent = await creditRefusal(app, audit.runs.filter((r) => r.id === runId && r.state.status === "failed" && r.state.failure.retryable));
+      if (spent) return spent;
+    }
     try {
-      return json({ audit: await app.engine.retry(id, decodeParam(run)) });
+      return json({ audit: await app.engine.retry(id, runId) });
     } catch (error) {
       if (error instanceof AuditMissing) return noAudit();
       if (error instanceof RunMissing) return notFound("That try-on is not part of this audit.");

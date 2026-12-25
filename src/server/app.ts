@@ -3,17 +3,19 @@
  * make as many as they like. The app's own instance lives in app-instance.ts.
  */
 import { isIP } from "node:net";
-import { DEFAULT_BASE_URL } from "clothsy-ai";
-import { z } from "zod";
+import { DEFAULT_BASE_URL, type Clothsy } from "clothsy-ai";
 import type { Audit } from "@/core/domain";
 import { fibsFor, PHOTO, seedOf } from "@/sample/scenario";
 import { builtIn } from "@/sample";
-import type { TryOnProvider } from "./contracts";
+import { isJudgeCheck } from "@/shared/api";
+import type { BlobStore, CreditPurpose, TryOnProvider } from "./contracts";
 import { readAsset } from "./assets";
 import { createEngine, type Engine } from "./engine";
 import { createAuditKeys, type AuditKeys } from "./audit-keys";
+import { createJudgeChecks, type JudgeChecks } from "./judge-checks";
 import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
+import type { fetchImage } from "./net/safe-fetch";
 import { createPhotoSource, type PhotoSource } from "./photos";
 import { createClothsyClient, createLiveProvider } from "./providers/live";
 import { createReplayPack, type ReplaySummary } from "./replay-pack";
@@ -22,14 +24,28 @@ import { createSimulatedProvider } from "./providers/simulated";
 import { createDailyCap, createRateLimiter, type DailyCap, type RateLimiter } from "./rate-limit";
 import type { Store } from "./store/memory-store";
 
+/** How Clothsy is reached. Tests pass a client with a fake fetch and a fake download. */
+export interface LiveWiring {
+  makeClient(apiKey: string): Clothsy;
+  resultHosts: readonly string[];
+  fetchResult?: typeof fetchImage;
+}
+
+export const realWiring = (env: Record<string, string | undefined>): LiveWiring => ({
+  makeClient: (apiKey) => createClothsyClient(apiKey),
+  resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
+});
+
 export interface AppOptions {
   store: Store;
   env: Record<string, string | undefined>;
   now?: () => Date;
   /** Replaces the choice of engine per audit. For tests. */
   provider?: (audit: Audit) => TryOnProvider | null;
-  /** Replaces the Clothsy provider. Still used only when the environment turns live try-ons on. */
+  /** Replaces the Clothsy provider for shoppers. Still used only when the environment turns live try-ons on. */
   liveProvider?: TryOnProvider | null;
+  /** Replaces the way to Clothsy. Still used only when the environment turns live try-ons on. */
+  wiring?: LiveWiring;
   /** Where saved Clothsy results are read from. Defaults to assets/replay. */
   replayFolder?: string;
   /** Where live-check keeps photos of real people. Without it, the app has none. */
@@ -45,8 +61,8 @@ export interface Limits {
   readonly live: RateLimiter;
   /** Live try-ons: 10 per UTC day for the whole installation, kept in the store. */
   readonly liveDaily: DailyCap;
-  /** Installation-wide live try-ons left today, without taking one. */
-  liveLeftToday(): Promise<number>;
+  /** Steps of a judge check: one in 2.5 seconds per check, so open pages do not use up the polls Clothsy allows a minute. */
+  readonly judgeSteps: RateLimiter;
 }
 
 export interface App {
@@ -54,6 +70,7 @@ export interface App {
   readonly engine: Engine;
   readonly photos: PhotoSource;
   readonly tries: LiveTries;
+  readonly judges: JudgeChecks;
   readonly limits: Limits;
   /** True when TRUST_PROXY is "yes": only then is x-forwarded-for used to tell clients apart. */
   readonly trustProxy: boolean;
@@ -71,8 +88,7 @@ const DAY = 24 * HOUR;
 export const LIVE_DAILY_LIMIT = 10;
 const LIVE_CAP_NAME = "live-tries";
 
-/** The daily cap's own record, read without taking. See createDailyCap in rate-limit.ts. */
-const CapRecordSchema = z.object({ day: z.string(), used: z.number().int().min(0) });
+const AUDIT_PURPOSE: CreditPurpose = "demo";
 
 /** Whole number of credits, or null when the setting is missing or not a whole number. */
 function budgetOf(raw: string | undefined): number | null {
@@ -141,46 +157,36 @@ export function createApp(options: AppOptions): App {
     }
     // Real results saved in assets/replay. A pair that was never saved fails and says so.
     if (audit.mode === "replay") return createReplayProvider(replayPack);
-    // Live audits start from the command line only, where the cost is shown and confirmed.
-    return null;
+    // Other live audits start from the command line only, where the cost is shown and confirmed.
+    return isJudgeCheck(audit.id) ? judgeProvider : null;
   };
 
-  // Fails closed: live stays off unless it is switched on, has a key and has a budget. A store that forgets by itself
-  // cannot keep a credit ledger, so there it stays off always.
-  const liveOn = env.LIVE_TRYON_ENABLED === "yes" && apiKey !== "" && budget !== null && store.keepsForHours === undefined;
-  const liveProvider = !liveOn
-    ? null
-    : options.liveProvider !== undefined
-      ? options.liveProvider
-      : createLiveProvider({
-          client: createClothsyClient(apiKey),
-          ledger,
-          // Results are stored by the provider itself, so they go through the private blob list.
-          blobs: privateBlobs.blobs,
-          resultHosts: resultHostsOf(env.CLOTHSY_RESULT_HOSTS),
-          now,
-        });
+  // Fails closed: nothing is paid for unless live try-ons are switched on, have a key and have a budget.
+  const paid = env.LIVE_TRYON_ENABLED === "yes" && apiKey !== "" && budget !== null;
+  const judges = createJudgeChecks({ paid, code: env.LIVE_CHECK_CODE, records: store.records, ledger, photos, purpose: AUDIT_PURPOSE, now });
+  // Shoppers send their own photo. A store that forgets by itself would also forget which pictures are private.
+  const shoppersOn = paid && store.keepsForHours === undefined;
+  const wiring = shoppersOn || judges.offered ? (options.wiring ?? realWiring(env)) : null;
+  const connect = (blobs: BlobStore): TryOnProvider | null =>
+    wiring && createLiveProvider({ client: wiring.makeClient(apiKey), ledger, blobs, resultHosts: wiring.resultHosts, now, ...(wiring.fetchResult ? { fetchResult: wiring.fetchResult } : {}) });
+  const judgeProvider = judges.offered ? connect(store.blobs) : null;
+  // Results are stored by the provider itself, so a shopper's go through the private blob list.
+  const liveProvider = !shoppersOn ? null : options.liveProvider !== undefined ? options.liveProvider : connect(privateBlobs.blobs);
 
   const limits: Limits = {
     audits: createRateLimiter({ limit: 10, windowMs: HOUR, now: clock }),
     advance: createRateLimiter({ limit: 120, windowMs: 60_000, now: clock }),
     live: createRateLimiter({ limit: 3, windowMs: DAY, now: clock }),
     liveDaily: createDailyCap(store.records, { name: LIVE_CAP_NAME, limit: LIVE_DAILY_LIMIT, now }),
-    async liveLeftToday() {
-      const raw = await store.records.read("daily-caps", LIVE_CAP_NAME);
-      if (raw === null) return LIVE_DAILY_LIMIT;
-      const parsed = CapRecordSchema.safeParse(raw);
-      // A damaged record lets nothing through, as createDailyCap does.
-      if (!parsed.success) return 0;
-      return parsed.data.day === now().toISOString().slice(0, 10) ? Math.max(0, LIVE_DAILY_LIMIT - parsed.data.used) : LIVE_DAILY_LIMIT;
-    },
+    judgeSteps: createRateLimiter({ limit: 1, windowMs: 2_500, now: clock }),
   };
 
   return {
     store,
-    engine: createEngine({ store, photos, provider: options.provider ?? choose, now }),
+    engine: createEngine({ store, photos, provider: options.provider ?? choose, purpose: AUDIT_PURPOSE, now }),
     photos,
     tries: createLiveTries({ store, provider: liveProvider, privateBlobs, now }),
+    judges,
     limits,
     trustProxy: env.TRUST_PROXY === "yes",
     now,

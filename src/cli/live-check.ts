@@ -14,6 +14,7 @@ import { OWN_PHOTO, personInfo, SENT_PEOPLE } from "@/core/people";
 import { MAX_ROUND } from "@/core/recheck";
 import { SHIRT_VERSION } from "@/core/shirt/design";
 import { createAuditKeys } from "@/server/audit-keys";
+import { costOf } from "@/server/cost";
 import type { CreditPurpose } from "@/server/contracts";
 import { createEngine, newRuns, type Engine, type NewAudit } from "@/server/engine";
 import { garmentInput, titleOf } from "@/server/garments";
@@ -21,7 +22,7 @@ import { createPhotoSource, keepOwnPhoto, ownPhotoFolder } from "@/server/photos
 import { ImageProblem, prepareUpload } from "@/server/images/prepare";
 import type { RoundedRequest } from "@/server/providers/request-key";
 import { loadPhoto } from "./first-live-test";
-import { confirmSpend, costOf, dateTime, describePerson, isPurpose, moneyLines, openSession, readPhotoSources, reuseOf, type ToolDeps } from "./live-session";
+import { confirmSpend, dateTime, describePerson, isPurpose, moneyLines, openSession, readPhotoSources, reuseOf, type ToolDeps } from "./live-session";
 import { createPollPacer, pollGap } from "./poll-pace";
 import { errorText, redacting, type Terminal } from "./terminal";
 

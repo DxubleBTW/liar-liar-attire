@@ -26,7 +26,7 @@ We sent the same three products on the same two photos again, now as pictures th
 | Product | Person A | Person C |
 |---|---|---|
 | Harbor Stripe Tee | Safe to show | By hand. The grey neckband came out navy |
-| Halfmoon Logo Tee | By hand. The emblem is 18% wider and 12% shorter | By hand. The emblem is 16% wider and 8% shorter |
+| Halfmoon Logo Tee | By hand. The emblem is 17% wider and 12% shorter | Warning. The emblem is 15% wider and 8% shorter |
 | Orchard Check Top | Warning. The green is lighter | Warning. The green is lighter |
 
 The green on the test shirt had come out lighter on both people too, before we tried the green top.

@@ -22,7 +22,7 @@ A try-on preview can look real and still be wrong. A stripe goes missing, a hem 
 
 ## How it works
 
-![Six steps. Make a shirt with 28 numbered squares. Dress people in it. Read which squares stayed. Compare your real products on the same people. Decide to show, label or hold back. Check again after an update.](public/pictures/glance.png)
+![Six steps. Make a shirt with 28 numbered squares. Dress people in it. Read which squares stayed. Compare your real products on the same people. Decide to show, label or hold back. Check again after a new engine or photo.](public/pictures/six-steps.jpg)
 
 1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares in six colors. We drew it, so we know where every square belongs.
 2. **Put it on different people.** The try-on engine dresses each person in the test shirt. We read which squares stayed, moved, changed or disappeared.
@@ -88,7 +88,7 @@ npx tsx eval/blind.ts products 7010 40
 On December 24, 2026 we sent 29 try-ons to Clothsy. That is far too few for a score, so read these as examples:
 
 - With flat drawings of the clothes, the new top was not put on in any of six pictures. With pictures that look like shop photos, it was put on in all six.
-- Small things slipped in the good ones. A grey neckband came out navy, a half-moon emblem came back 18% too wide, and a shirt with 11 stripes came back with 10.
+- Small things slipped in the good ones. A grey neckband came out navy, a half-moon emblem came back 17% too wide, and a shirt with 11 stripes came back with 10.
 - Our checker was wrong too. It missed the navy neckband at first, and on the shirt with 10 stripes it said "All 11 stripes are there".
 
 We fixed what we found on those same pictures, so catching them now proves nothing by itself. [The full record](docs/real-try-ons.md) lists every picture next to what the checker said about it.

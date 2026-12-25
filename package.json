@@ -19,6 +19,7 @@
     "build:sample": "tsx scripts/build-sample.ts",
     "build:clothes": "tsx scripts/build-clothes.ts",
     "build:pictures": "tsx scripts/build-pictures.ts",
+    "build:project-page": "tsx scripts/build-project-page.ts",
     "build:stills": "tsx scripts/build-stills.ts",
     "build:garments": "tsx scripts/build-garments.ts",
     "first-live-test": "tsx --env-file-if-exists=.env scripts/first-live-test.ts",

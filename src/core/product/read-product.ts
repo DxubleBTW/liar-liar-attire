@@ -159,12 +159,11 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
   const palette = dyesOf(upper);
   const shift = bestMatch(drawn, worn, { c: 4, r: 4, w: drawn.cols - 8, h: drawn.rows - 8 }, 6);
   const around = judgeOutfit(image, before, cal, drawing.hemY);
-  const length = judgeLength(image, before, cal, palette, drawing, around.outcome === "changed");
+  const { length, stretch } = judgeLength(image, before, cal, palette, drawing, around.outcome === "changed");
   // A garment drawn too long covers more of the trousers. That is the length fib, not a second one.
-  const extra = length.outcome === "changed" && length.measured !== null ? Math.max(0, length.measured / 100) * (drawing.hemY - BODY.shoulderY) : 0;
+  const extra = Math.max(0, stretch - 1) * (drawing.hemY - BODY.shoulderY);
   const outfit = finding("outfit", extra ? judgeOutfit(image, before, cal, drawing.hemY + extra) : around);
   // A longer or shorter shirt may carry its print along. That is one fib, not two.
-  const stretch = length.outcome === "changed" && length.measured !== null ? 1 + length.measured / 100 : 1;
   const sheets = stretch === 1 ? [drawn] : [drawn, drawnSheet(drawing.flat, drawing.scale, box, stretch)];
   const color = judgeColor(cal, drawn, worn, recipe, shift);
   const findings = [
@@ -175,7 +174,7 @@ function judge({ image, before, calibration: cal }: ProductPictures, drawing: Pr
     judgePrint(cal, sheets, worn, drawing, shift, color.outcome === "changed", drawing.stripes ? tally(image, cal, drawing, box, stretch) : null),
     outfit,
   ];
-  if (drawing.logo) findings.push(judgeLogo(image, cal, drawing, drawing.logo, color.outcome === "changed"));
+  if (drawing.logo) findings.push(judgeLogo(image, cal, drawing, drawing.logo, color.outcome === "changed", stretch));
   return findings;
 }
 
@@ -291,8 +290,15 @@ const HEM_REASON: Record<Exclude<HemWalk["why"], "found">, string> = {
   unclear: "We could not see where the garment ends.",
 };
 
-function judgeLength(image: Raster, before: Raster, cal: Calibration, palette: readonly Dye[], { hemY }: ProductDrawing, repainted: boolean): Finding {
-  if (palette.length === 0) return unchecked("length", "We could not learn the garment's colors in this picture.", { tolerance: L.length });
+interface Length {
+  length: Finding;
+  /** How much longer the garment was drawn than the ruler says, whoever is to blame. The other checks look for the print and the trousers there. */
+  stretch: number;
+}
+
+function judgeLength(image: Raster, before: Raster, cal: Calibration, palette: readonly Dye[], { hemY }: ProductDrawing, repainted: boolean): Length {
+  const cannot = (because: string, stretch = 1): Length => ({ length: unchecked("length", because, { tolerance: L.length }), stretch });
+  if (palette.length === 0) return cannot("We could not learn the garment's colors in this picture.");
   const { left, right } = cal.span;
   const [old, now] = [trousersOf(before, cal), repainted ? trousersOf(image, cal) : null];
   // When the engine repainted the trousers, the new ones mark the hem. A color the garment has too marks nothing.
@@ -304,18 +310,28 @@ function judgeLength(image: Raster, before: Raster, cal: Calibration, palette: r
   if (ends.length < 4 || spread > 45) {
     const reasons = walks.flatMap((w) => (w.why === "found" ? [] : [w.why]));
     const main = reasons.sort((a, b) => reasons.filter((r) => r === b).length - reasons.filter((r) => r === a).length)[0];
-    return unchecked("length", main ? HEM_REASON[main] : "Different parts of the hem gave different answers.", { tolerance: L.length });
+    return cannot(main ? HEM_REASON[main] : "Different parts of the hem gave different answers.");
   }
   const off = ((at - hemY) / (hemY - BODY.shoulderY)) * 100;
   const size = Math.abs(off);
   const base = { measured: off, expected: 0, tolerance: L.length, confidence: sureness(size, L.length) };
-  if (size <= L.length) return finding("length", { outcome: "ok", severity: "none", headline: "The length is right.", because: `The hem falls within ${Math.max(1, Math.round(size))} percent of where the test shirt says it should on this body.`, regions: [], ...base });
+  if (size <= L.length) {
+    return { stretch: 1, length: finding("length", { outcome: "ok", severity: "none", headline: "The length is right.", because: `The hem falls within ${Math.max(1, Math.round(size))} percent of where the test shirt says it should on this body.`, regions: [], ...base }) };
+  }
   const short = off < 0;
-  return finding("length", {
-    outcome: "changed", severity: size >= L.lengthMajor ? "major" : "minor", headline: `The preview shows it ${size.toFixed(0)} percent ${short ? "shorter" : "longer"} than it is.`,
+  const stretch = 1 + off / 100;
+  // Clothsy drew two test shirts 20 percent apart in length on the same person, at the same width. So a ruler that came
+  // out wide for its length may be a short one. The garment gets the blame only for what is left after that.
+  const wide = cal.widthChange ?? 0;
+  const rest = (stretch / (1 + wide / 100) - 1) * 100;
+  const sure = rest < 0 === short ? Math.min(size, Math.abs(rest)) : 0;
+  if (sure <= L.length) return cannot(`On this person the test shirt came out ${Math.abs(wide).toFixed(0)} percent ${wide > 0 ? "wider" : "narrower"} for its length than we drew it. The ruler may be off by that much, so we do not blame the garment.`, stretch);
+  const length = finding("length", {
+    outcome: "changed", severity: sure >= L.lengthMajor ? "major" : "minor", headline: `The preview shows it ${size - sure > 1 ? "at least " : ""}${sure.toFixed(0)} percent ${short ? "shorter" : "longer"} than it is.`,
     because: `Using the test shirt on this person as a ruler, the hem sits ${short ? "above" : "below"} its real place.`,
     regions: [[cal.at(left, Math.min(at, hemY)), cal.at(right, Math.min(at, hemY)), cal.at(right, Math.max(at, hemY)), cal.at(left, Math.max(at, hemY))]], ...base,
   });
+  return { length, stretch };
 }
 
 // ------------------------------------------------------------------ outline
@@ -558,7 +574,7 @@ function countStripes(worn: Sheet): number | null {
 }
 
 // ------------------------------------------------------------------ logo
-function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, logo: Rect, recolored: boolean): Finding {
+function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, logo: Rect, recolored: boolean, stretch: number): Finding {
   const tolerance = L.logoFit;
   const margin = 56;
   const box = { left: logo.x - margin, right: logo.x + logo.w + margin, top: logo.y - margin, bottom: logo.y + logo.h + margin };
@@ -592,7 +608,10 @@ function judgeLogo(image: Raster, cal: Calibration, drawing: ProductDrawing, log
       because: `It came out ${percent(shaped.wide, "wider", "narrower")} and ${percent(shaped.tall, "taller", "shorter")} than on the product.`,
       regions: [quad], ...base,
     });
-    const moved = Math.abs(match.dc) > L.logoShift || Math.abs(match.dr) > L.logoRise;
+    // A longer or shorter shirt carries its emblem along. Only what is left after that is a moved emblem.
+    const carried = ((logo.y + logo.h / 2 - BODY.shoulderY) * (stretch - 1)) / STEP;
+    const strayed = match.dr - clamp(match.dr, Math.min(0, carried), Math.max(0, carried));
+    const moved = Math.abs(match.dc) > L.logoShift || Math.abs(strayed) > L.logoRise;
     const detail = emblemDetail(drawn, worn, match, recolored);
     if (moved || detail === "changed") return finding("logo", {
       outcome: "changed", severity: "major", headline: moved ? "The emblem moved." : "Part of the emblem changed.",

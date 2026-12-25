@@ -19,6 +19,7 @@ The recorded voice is private and not in this repo. You need nine files, `public
 npm install
 uv run --python 3.11 --with torch==2.6.0 --with torchaudio==2.6.0 --with soundfile --with numpy python voice/words.py
 for name in hang drop rise worn-a worn-b worn-c worn-d worn-e; do npm run cloth -- $name; done
+uv run --with opencv-python-headless --with numpy python cutout.py
 node app.mjs take && uv run --with pillow python app-cut.py take
 npm run cues && npm run sound
 npm run film && npm run finish && npm run captions
@@ -30,9 +31,10 @@ npm run film && npm run finish && npm run captions
 
 ## What is real
 
-- The two fibs in the first scene and in "My real test with Clothsy" happened in a real try-on on December 24, 2026. The film shows them on 3D copies of the shirts.
+- Both fibs in the film came from real Clothsy try-ons on December 24, 2026, in two different pictures. In one the gray neckband came back navy. In the other a shirt with 11 stripes came back with 10.
+- The picture with the caption "Clothsy's real picture" is the first of those two. `cutout.py` covers the skin around the shirt with the color of the wall, so nobody is seen. The shirt is not changed. The second one is a private photo, so the film shows that fib on 3D copies.
 - The half moon that turns into a full moon in the second scene is an example, not a result.
 - The counts 19, 2 and 9 come from the sample check in the app. The update with 1 better and 3 worse is simulated too, and the film says so.
 - The numbers 198, 188, 10, 167 and 193 come from blind tests on simulated pictures. The How we measure page of the app lists them.
 - The screen recording in the last scene shows the app that is online. The site has no Clothsy key, so the pictures it checks there are simulated.
-- Nobody was filmed and no person was generated for the film.
+- Nobody was filmed, and no person is seen in the film.

@@ -182,6 +182,7 @@ npm run test:e2e
 `npm run test:e2e` needs a browser. Install it once with `npx playwright install chromium`.
 
 - [How the app is built](docs/architecture.md)
+- [How the demo film is made](video/README.md)
 - [API reference](docs/api.md)
 - [How credits are protected](docs/credits.md)
 - [Decisions](docs/decisions)

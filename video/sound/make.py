@@ -330,8 +330,10 @@ for i, a in enumerate(ahead):
 duck = np.interp(np.arange(N), np.arange(len(g)) * step, g)
 meter = pyln.Meter(SR)
 level = lambda x: meter.integrated_loudness(x.T)
-music *= 10 ** ((-19.5 - level(music)) / 20)
-fx *= 10 ** (5.5 / 20)
+# How loud everything is. The first cut was at -14 LUFS, as loud as most of YouTube, and that was too much for this voice.
+LOUD, TOP = -20.0, -6.0
+music *= 10 ** ((-23.0 - level(music)) / 20)
+fx *= 10 ** (3.5 / 20)
 # Where the voice sits, the music is also a little thinner.
 soft = np.stack([band(c, "low", 700) * 0.55 + c * 0.45 for c in music])
 bed = music * (1 - duck) + soft * 0.27 * duck
@@ -353,8 +355,8 @@ def limit(x, top):
 
 
 for _ in range(3):
-    out *= 10 ** ((-14.0 - level(out)) / 20)
-    out = limit(out, 10 ** (-1.3 / 20))
+    out *= 10 ** ((LOUD - level(out)) / 20)
+    out = limit(out, 10 ** (TOP / 20))
 sf.write(OUT / "film.wav", out.T, SR, subtype="PCM_16")
 seg = lambda x, a, z: 20 * np.log10(np.sqrt((x[..., int(a * SR) : int(z * SR)] ** 2).mean()) + 1e-9)
 print(f"{LONG:.2f} s, {level(out):.1f} LUFS, highest peak {20 * np.log10(np.abs(out).max()):.1f} dB")

@@ -1,9 +1,11 @@
-import { Group, Vector3 } from "three";
+import { CanvasTexture, Group, SRGBColorSpace, Vector3 } from "three";
+import { staticFile } from "remotion";
+import { get } from "../lib/get";
 import { arrive, clamp, go, mix, spring, sway } from "../lib/ease";
 import { DEEP, FIB, PAPER, Roll, stand, Trace, WRONG, type Make } from "../world/act";
 import { Shirt } from "../world/cloth";
 import { card, lens, note, photo, pin, ribbon, Ring, swatch } from "../world/kit";
-import { blend, blocks, check, ferns, forget, INK, moon, stripeAt, STRIPES, striped, test, type Look } from "../world/looks";
+import { blend, blocks, canvas, check, ferns, forget, INK, moon, stripeAt, STRIPES, striped, test, type Look } from "../world/looks";
 import { Hanger } from "../world/props";
 import { Room, WALL } from "../world/studio";
 import { as, Word } from "../world/words";
@@ -30,12 +32,15 @@ export const s5: Make = (s, T) => {
   const tapes = [0, 1].map(() => new Trace(4, "#2242d6", 0.5)), edges = [0, 1].map(() => new Trace(EDGE.length, "#2242d6", 0.42)), chips = [0, 1].map(() => swatch(["#eef3ea", "#93c4a8", "#1f8a58"], 8.4)), glasses = [0, 1].map(() => lens(check(), 9, 3, 30, 1.7));
   // My own test: the neckband and the stripe.
   const shop = new Group(), tee = new Shirt(striped()), hanger = new Hanger(s.env); shop.add(tee, hanger); const made = new Group(), ai = new Shirt(loss(0)); ai.pose("worn-a"); made.add(ai);
-  const strip = ribbon(ai, stripeAt(10, 11), STRIPES.thick, FIB), r1 = new Ring(1, "#2242d6", 0.055), r2 = new Ring(1, FIB, 0.055); made.add(strip);
+  const strip = ribbon(ai, stripeAt(10, 11), STRIPES.thick, FIB); made.add(strip);
   const label = note(48, 15, [{ text: "My real test with Clothsy", size: 34 }, { text: "Dec 24, 2026. Shown in 3D", size: 26, weight: 500, color: "#4a5488" }]);
+  // The real pictures: the photo that was sent, and what Clothsy made of it. Only the cloth, see cutout.py.
+  const real2 = ["shop", "clothsy"].map((file) => { const c = canvas(1560, 1080), t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 12; return { file, c, t, card: card(t, 80, 55.4) }; }); let loaded: Promise<void> | undefined;
+  const under = [new Word(as("text", DEEP, { align: "center" }), "Shop photo"), new Word(as("text", DEEP, { align: "center" }), "Clothsy\u2019s real picture")], rings = [new Ring(1, "#2242d6", 0.05), new Ring(1, FIB, 0.05)];
   const w1 = new Word(as("text", DEEP), "In the shop"), w2 = new Word(as("text", DEEP, { align: "right" }), "AI try-on"), n1 = new Word(as("score", DEEP), "11"), n2 = new Word(as("score", WRONG, { align: "right" }), "11"), roll = new Roll(PAPER[6]);
-  add.add(title, none, pic, cap, cap2, ...rows.flatMap((r) => [r.w, r.m]), ...tapes, ...edges, ...chips, ...glasses, shop, made, r1, r2, label, w1, w2, n1, n2, roll);
+  add.add(...real2.map((r) => r.card), ...under, ...rings, title, none, pic, cap, cap2, ...rows.flatMap((r) => [r.w, r.m]), ...tapes, ...edges, ...chips, ...glasses, shop, made, label, w1, w2, n1, n2, roll);
   const v = new Vector3(), q = new Vector3(), home = strip.userData.home as Vector3; let was = "";
-  return { room, update(t) {
+  return { room, ready: (t) => (t < mine - 1 ? undefined : (loaded ??= Promise.all(real2.map(async (r) => { const b = await createImageBitmap(await (await get(staticFile(`real/${r.file}.jpg`))).blob()); r.c.getContext("2d")!.drawImage(b, 0, 0, r.c.width, r.c.height); r.t.needsUpdate = true; })).then(() => undefined))) as Promise<void>, update(t) {
     // Five people change from the test shirt into products.
     const pick = go(t, normal - 0.15, 0.95), gone = go(t, mine - 0.5, 0.6);
     none.show(t, T.at(5, "no numbers") - 0.1, compares - 0.35, 150, 470, 0.5); title.show(t, real - 0.15, normal - 0.2, 960, 210);
@@ -56,17 +61,22 @@ export const s5: Make = (s, T) => {
       const e = go(t, when[1]! - 0.15, 0.62), e0 = go(t, when[2]! - 0.12, 0.4); if (e > 0 && e0 < 1) edges[j]!.draw(EDGE.map(([ex, ey]) => (j ? onTee(ex, ey, 0.4) : onPic(ex, ey))), e, e0); else edges[j]!.visible = false;
       for (const [o, f, to] of [[chips[j]!, when[2]!, when[3]! - 0.1], [glasses[j]!, when[3]!, mine - 0.5]] as const) { const b = spring(t, f - 0.05, 2, 0.5) * (1 - go(t, to, 0.22)); o.visible = b > 0.01; o.position.copy(on(0, 29)).z += 7; o.scale.setScalar(Math.max(0.001, b * (j ? 1.02 : 0.86))); }
     });
-    // Close to both necks, then back to see all stripes.
-    const i1 = arrive(t, mine - 0.25, 0.95), i2 = arrive(t, came - 0.2, 0.75), back = go(t, that - 0.25, 1);
-    shop.visible = i1 > 0; const step = go(t, came - 0.35, 0.8); stand(shop, mix(mix(-700, 900, i1), 520, step), 330, 0); shop.scale.setScalar(1.36); shop.rotation.y = sway(t, mine + 0.3, 0.09, 0.55, 0.9); made.visible = i2 > 0; stand(made, mix(2900, 1400, i2), 330, 0); made.scale.setScalar(1.36); made.rotation.y = -(1 - i2) * 1.2 + sway(t, came + 0.4, 0.07, 0.6, 1.2);
+    // The two real pictures. Look at the bands.
+    real2.forEach(({ card: c }, i) => {
+      const f = arrive(t, i ? came - 0.55 : mine - 0.3, 0.8), off = go(t, that - 0.28 + i * 0.05, 0.5), x = i ? 1412 : mix(960, 508, go(t, came - 0.8, 0.75)); c.visible = f > 0 && off < 1;
+      stand(c, mix(i ? 2500 : -600, x, f), 500 - off * 1100, 1); c.rotation.z = (i ? -1 : 1) * (0.012 + (1 - f) * 0.22); c.updateMatrixWorld();
+      under[i]!.show(t, (i ? came - 0.15 : mine + 0.05), that - 0.35, x, 900, 0.45);
+      const r = rings[i]!; v.set(i ? -0.4 : 0, i ? 21.4 : 19.9, 1.4).applyMatrix4(c.matrixWorld); r.pop(t, i ? navy - 0.1 : gray + 0.1, v, 1.2, that - 0.45); r.scale.x *= i ? 15.4 : 12.4; r.scale.y *= i ? 6 : 7.2; r.scale.z *= 8;
+    });
+    // The other fib, on copies: the shirt that lost a stripe.
+    const i1 = arrive(t, that - 0.2, 0.85), i2 = arrive(t, that - 0.1, 0.85);
+    shop.visible = i1 > 0; stand(shop, mix(-700, 520, i1), 330, 0); shop.scale.setScalar(1.36); shop.rotation.y = (1 - i1) * 0.9 + sway(t, that + 0.3, 0.07, 0.55, 0.9); made.visible = i2 > 0; stand(made, mix(2700, 1400, i2), 330, 0); made.scale.setScalar(1.36); made.rotation.y = -(1 - i2) * 1.1 + sway(t, that + 0.4, 0.06, 0.6, 1.2);
     shop.updateMatrixWorld(); made.updateMatrixWorld();
-    for (const [r, o, at, c] of [[r1, shop, gray + 0.15, tee], [r2, made, navy - 0.1, ai]] as const) { c.spot(0, 4.6, v).applyMatrix4(o.matrixWorld); r.pop(t, at, v, 6, that - 0.1); r.scale.x *= 15.5; r.scale.y *= 13; r.scale.z *= 10; r.position.y += 4.6; }
-    const l = arrive(t, mine + 0.35, 0.7); label.visible = l > 0; stand(label, mix(1420, 960, step), mix(-120, mix(118, 158, back), l), 8); label.rotation.z = 0.02 + sway(t, mine + 0.6, 0.06, 1, 2); label.scale.setScalar(1 + back * 0.3);
-    w1.show(t, mine + 0.2, that - 0.2, 64, 118); w2.show(t, came, that - 0.2, 1856, 118);
-    n1.show(t, that + 0.45, 1e9, -150, 330); const less = Math.round(t * 60) / 60 > lose + 0.32; n2.tint(less ? WRONG : DEEP).say(less ? "10" : "11").put(2070, 330, arrive(t, that + 0.45, 0.55), undefined, 1 + 0.18 * (spring(t, lose + 0.32, 2.2, 0.3) - go(t, lose + 0.32, 0.2)));
+    const l = arrive(t, that + 0.1, 0.7); label.visible = l > 0; stand(label, 960, mix(-140, 158, l), 8); label.rotation.z = 0.02 + sway(t, that + 0.4, 0.06, 1, 2); label.scale.setScalar(1.3);
+    w1.show(t, that + 0.35, 1e9, -146, 110); w2.show(t, that + 0.35, 1e9, 2066, 110); n1.show(t, that + 0.45, 1e9, -150, 330); const less = Math.round(t * 60) / 60 > lose + 0.32; n2.tint(less ? WRONG : DEEP).say(less ? "10" : "11").put(2070, 330, arrive(t, that + 0.45, 0.55), undefined, 1 + 0.18 * (spring(t, lose + 0.32, 2.2, 0.3) - go(t, lose + 0.32, 0.2)));
     // The last stripe falls off, and the other ten spread out.
     const spread = clamp(go(t, lose + 0.12, 0.6)), turn = go(t, that + 0.3, 0.5), still = t < lose, look = loss(spread, still ? blend(INK.navy, FIB, turn) : ""), key = (spread > 0 && spread < 1) || (turn > 0 && turn < 1) ? look.key : ""; if (key !== was) { if (was) forget(was); was = key; } ai.wear(look);
     const f = Math.max(0, t - lose); strip.visible = !still && f < 2; strip.position.copy(home); strip.position.y -= 58 * f * f; strip.position.z += 9 * Math.min(1, f * 3); strip.rotation.set(f * 0.9, 0, f * 0.55);
-    room.cam = { x: 0, y: mix(0, -15, back), zoom: mix(1, 0.78, back), yaw: 0, pitch: 0 }; roll.fall(t - p.end);
+    const back = go(t, that - 0.3, 0.5); room.cam = { x: 0, y: mix(0, -15, back), zoom: mix(1, 0.78, back), yaw: 0, pitch: 0 }; roll.fall(t - p.end);
   } };
 };

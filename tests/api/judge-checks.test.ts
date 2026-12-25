@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isDone, type Audit } from "@/core/domain";
 import { createApp, type App } from "@/server/app";
 import { JUDGE_DAILY_CREDITS } from "@/server/judge-checks";
-import { advanceAudit, createAudit, retryRun } from "@/server/routes/audits";
+import { advanceAudit, createAudit, deleteAudit, retryRun } from "@/server/routes/audits";
 import { getImage } from "@/server/routes/pictures";
 import { createMemoryStore, type Store } from "@/server/store/memory-store";
 import { ApiErrorSchema, AuditReplySchema } from "@/shared/api";
@@ -17,11 +17,13 @@ const CODE = "K7MF-29QX-BT4H";
 const ENV = { LIVE_TRYON_ENABLED: "yes", CLOTHSY_API_KEY: FAKE_KEY, LIVE_CREDIT_BUDGET: "15", LIVE_CHECK_CODE: CODE } as const;
 const CHECK = { mode: "live", code: CODE, name: "Judge check", productIds: ["halfmoon-logo-tee"], personIds: ["p1"] } as const;
 
-interface Setup { app: App; fake: FakeClothsy; clock: FakeClock; store: Store }
+interface Setup { app: App; fake: FakeClothsy; clock: FakeClock; store: Store; handedOver: string[] }
 function setup(change: Record<string, string | undefined> = {}, store: Store = { ...createMemoryStore(), keepsForHours: 168 }): Setup {
   const clock = fakeClock();
   const fake = fakeClothsy(clock);
-  return { app: createApp({ store, env: { ...ENV, ...change }, now: () => clock.now(), wiring: fake.wiring }), fake, clock, store };
+  const handedOver: string[] = [];
+  const finishLater = async (id: string): Promise<void> => { handedOver.push(id); };
+  return { app: createApp({ store, env: { ...ENV, ...change }, now: () => clock.now(), wiring: fake.wiring, finishLater }), fake, clock, store, handedOver };
 }
 
 const request = (path: string, body?: unknown, cookie = ""): Request =>
@@ -198,4 +200,47 @@ describe("driving a judge check from the page", () => {
     expect(await errorOf(res)).toMatchObject({ status: 409, code: "live-off" });
     expect(s.fake.charged).toBe(2);
   });
+});
+
+describe("a check whose page was closed", () => {
+  it("is handed to the host, which finishes it with no page open", async () => {
+    const s = setup();
+    const { audit } = await started(s.app);
+    expect(s.handedOver).toEqual([audit.id]);
+    await start(s.app, { code: "not-the-code-at-all" });
+    expect(s.handedOver).toHaveLength(1);
+  });
+
+  it("is handed over again when a failed picture is tried again", async () => {
+    const s = setup();
+    s.fake.failCreates = { status: 429, text: "slow down" };
+    const { audit, cookie } = await started(s.app);
+    const run = (await finished(s, audit.id)).runs[0]!;
+    s.fake.failCreates = null;
+    await retryRun(s.app)(request(`/api/audits/${audit.id}/runs/${run.id}/retry`, undefined, cookie), Promise.resolve({ id: audit.id, run: run.id }));
+    expect(s.handedOver).toEqual([audit.id, audit.id]);
+  });
+
+  it("cannot be deleted while Clothsy is still making a picture, because nobody would collect that picture", async () => {
+    const s = setup();
+    s.fake.pollsUntilDone = 3;
+    const { audit, cookie } = await started(s.app);
+    const remove = (): Promise<Response> =>
+      deleteAudit(s.app)(new Request(`http://${HOST}/api/audits/${audit.id}`, { method: "DELETE", headers: { host: HOST, cookie } }), Promise.resolve({ id: audit.id }));
+    await step(s, audit.id);
+    const refused = await errorOf(await remove());
+    expect(refused).toMatchObject({ status: 409, code: "conflict" });
+    expect(refused.message).toMatch(/still making/);
+    await finished(s, audit.id);
+    expect((await remove()).status).toBe(204);
+    // The paid pictures stay, so the next judge who picks the same gets them for free.
+    await finished(s, (await started(s.app)).audit.id);
+    expect(s.fake.charged).toBe(2);
+  });
+});
+
+it("says so when too few credits are left for a check, not that all are gone", async () => {
+  const s = setup({ LIVE_CREDIT_BUDGET: "3" });
+  await finished(s, (await started(s.app)).audit.id);
+  expect((await errorOf(await start(s.app, { personIds: ["p2"] }))).message).toMatch(/used up, or too few are left for this check/);
 });

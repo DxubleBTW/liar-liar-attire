@@ -5,11 +5,12 @@ declare module "cloudflare:workers" {
     protected readonly env: E;
     constructor(ctx: DurableObjectState, env: E);
     fetch?(request: Request): Promise<Response>;
+    alarm?(): Promise<void>;
   }
 }
 
 interface DurableObjectState {
-  readonly storage: { readonly sql: import("../src/server/store/sql-store").SqlDatabase };
+  readonly storage: import("./finish-later").FinisherStorage & { readonly sql: import("../src/server/store/sql-store").SqlDatabase };
   waitUntil(work: Promise<unknown>): void;
 }
 

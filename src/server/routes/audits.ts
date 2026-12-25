@@ -77,7 +77,11 @@ async function startJudgeCheck(app: App, request: Request, input: Extract<NewAud
   if (!app.judges.fits(input.code)) return apiError(403, "wrong-code", "That judge code does not fit. Check it and try again.");
   if (!input.personIds.every((id) => SENT_PEOPLE.some((p) => p.id === id))) return badRequest("Please pick one of the people on the page.");
   const plan: NewAudit = { id: `judge-${randomBytes(9).toString("hex")}`, name: input.name, mode: "live", productIds: input.productIds, personIds: input.personIds };
-  return (await creditRefusal(app, newRuns(plan))) ?? created(app, request, await app.engine.create(plan));
+  const refused = await creditRefusal(app, newRuns(plan));
+  if (refused) return refused;
+  const audit = await app.engine.create(plan);
+  await app.finishLater(audit.id);
+  return created(app, request, audit);
 }
 
 /** Sets credits aside for what is not paid yet, or says why these runs cannot start. */
@@ -85,7 +89,7 @@ async function creditRefusal(app: App, runs: readonly Run[]): Promise<Response |
   switch (await app.judges.allow(runs)) {
     case "yes": return null;
     case "not-today": return apiError(409, "live-off", "Today's live try-ons are used up, or too few are left for this check. Pick fewer products or come back tomorrow.");
-    case "used-up": return apiError(409, "live-off", "The credits for live try-ons on this site are used up. The saved Clothsy results are still free to play back.");
+    case "used-up": return apiError(409, "live-off", "The credits for live try-ons on this site are used up, or too few are left for this check. The saved Clothsy results are still free to play back.");
   }
 }
 
@@ -138,9 +142,14 @@ export const deleteAudit = (app: App) => (request: Request, params: Promise<IdPa
     if (!isAuditId(id)) return badId();
     if (app.sampleAudit(id)) return readOnly();
     // Deleting twice is fine: the second time there is nothing left to protect.
-    if (!(await app.engine.get(id))) return noContent();
+    const audit = await app.engine.get(id);
+    if (!audit) return noContent();
     const refused = await notYours(app, request, id);
     if (refused) return refused;
+    // Clothsy deletes a picture nobody collected. The next judge who picks the same could then never see it.
+    if (isJudgeCheck(id) && app.judges.offered && audit.runs.some((r) => r.state.status === "running")) {
+      return apiError(409, "conflict", "Clothsy is still making a picture for this check. You can delete it once that is done.");
+    }
     await app.engine.remove(id);
     await app.auditKeys.forget(id);
     return noContent();
@@ -191,7 +200,9 @@ export const retryRun = (app: App) => (request: Request, params: Promise<RunPara
       if (spent) return spent;
     }
     try {
-      return json({ audit: await app.engine.retry(id, runId) });
+      const queued = await app.engine.retry(id, runId);
+      if (isJudgeCheck(id)) await app.finishLater(id);
+      return json({ audit: queued });
     } catch (error) {
       if (error instanceof AuditMissing) return noAudit();
       if (error instanceof RunMissing) return notFound("That try-on is not part of this audit.");

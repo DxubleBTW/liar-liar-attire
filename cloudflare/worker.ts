@@ -6,13 +6,18 @@
 import { DurableObject } from "cloudflare:workers";
 import DECODER from "@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm";
 import ENCODER from "@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm";
+import { progress } from "@/core/audit";
 import { createWasmJpeg } from "@/server/images/jpeg-wasm";
 import { createSqlStore } from "@/server/store/sql-store";
+import { AuditReplySchema } from "@/shared/api";
 import next from "../.open-next/worker.js";
 import { APP_FILES } from "./app-files";
+import { createFinisher } from "./finish-later";
 import { ADDRESS } from "./site-address";
 
 export class Site extends DurableObject<Env> {
+  private readonly finisher = createFinisher({ storage: this.ctx.storage, step: (id) => this.moveForward(id) });
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // An object can start again inside a process that already ran one. The old app would hold on to the old database.
@@ -24,11 +29,26 @@ export class Site extends DurableObject<Env> {
         const file = await env.ASSETS.fetch(new URL(`${APP_FILES}/${name}`, "https://files.invalid"));
         return file.ok ? new Uint8Array(await file.arrayBuffer()) : null;
       },
+      finishLater: (id) => this.finisher.add(id),
     };
   }
 
   override fetch(request: Request): Promise<Response> {
     return next.fetch(request, this.env, this.ctx);
+  }
+
+  /** Cloudflare calls this at the time set in finish-later.ts. */
+  override alarm(): Promise<void> {
+    return this.finisher.ring();
+  }
+
+  /** The same request an open page sends, with its own share of the limits per visitor. */
+  private async moveForward(id: string): Promise<boolean> {
+    const reply = await this.fetch(new Request(`${ADDRESS}/api/audits/${id}/advance`, { method: "POST", headers: { "x-forwarded-for": "the site itself" } }));
+    // Deleted before it started.
+    if (reply.status === 404) return true;
+    if (!reply.ok) throw new Error(`The app answered ${reply.status}.`);
+    return progress(AuditReplySchema.parse(await reply.json()).audit).waiting === 0;
   }
 }
 

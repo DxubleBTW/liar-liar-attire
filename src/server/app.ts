@@ -17,6 +17,7 @@ import { createLedger } from "./ledger";
 import { createLiveTries, createPrivateBlobs, type LiveTries } from "./live-tries";
 import type { fetchImage } from "./net/safe-fetch";
 import { createPhotoSource, type PhotoSource } from "./photos";
+import { platform } from "./platform";
 import { createClothsyClient, createLiveProvider } from "./providers/live";
 import { createReplayPack, type ReplaySummary } from "./replay-pack";
 import { createReplayProvider } from "./providers/replay";
@@ -46,6 +47,8 @@ export interface AppOptions {
   liveProvider?: TryOnProvider | null;
   /** Replaces the way to Clothsy. Still used only when the environment turns live try-ons on. */
   wiring?: LiveWiring;
+  /** Replaces the host's way to finish a check with no page open. */
+  finishLater?: (id: string) => Promise<void>;
   /** Where saved Clothsy results are read from. Defaults to assets/replay. */
   replayFolder?: string;
   /** Where live-check keeps photos of real people. Without it, the app has none. */
@@ -81,6 +84,8 @@ export interface App {
   readonly replay: { summary(): Promise<ReplaySummary | null> };
   /** The read-only audits that ship with the app, or null for any other id. */
   sampleAudit(id: string): Audit | null;
+  /** Asks the host to finish a judge's check with no page open. On a host that cannot, only the page moves it forward. */
+  finishLater(id: string): Promise<void>;
 }
 
 const HOUR = 3_600_000;
@@ -193,5 +198,6 @@ export function createApp(options: AppOptions): App {
     auditKeys: createAuditKeys(store.records),
     replay,
     sampleAudit: builtIn,
+    finishLater: options.finishLater ?? (async (id) => platform()?.finishLater(id)),
   };
 }

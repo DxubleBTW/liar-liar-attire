@@ -17,6 +17,8 @@ export interface Platform {
   readonly jpeg: JpegCodec;
   /** A file from the assets folder, such as "people/p1.jpg", or null when there is none. */
   asset(name: string): Promise<Uint8Array | null>;
+  /** Moves a judge's check forward until it is finished, also when nobody has its page open. */
+  finishLater(id: string): Promise<void>;
 }
 
 declare global {

@@ -1,11 +1,12 @@
 # Credits
 
-Simulated and replay try-ons are free. Only live try-ons through Clothsy cost credits. Two places start them:
+Simulated and replay try-ons are free. Only live try-ons through Clothsy cost credits. Three places start them:
 
 - The command-line tools `npm run first-live-test` and `npm run live-check`. They show the cost and spend nothing until a person types "yes" at a terminal (`confirmSpend` in `src/cli/live-session.ts`).
-- Shopper try-ons through `POST /api/live`, when live try-ons are switched on.
+- Shopper try-ons through `POST /api/live`, when live try-ons are switched on. A store that forgets by itself, such as the one on the public site, keeps them off.
+- Judge checks: `POST /api/audits` with `mode: "live"` and the private code in `LIVE_CHECK_CODE`. See "Judge checks" below.
 
-Both go through `createLiveProvider()` in `src/server/providers/live.ts`. Every paid create holds a reservation in the credit ledger (`src/server/ledger.ts`) first.
+All three go through `createLiveProvider()` in `src/server/providers/live.ts`. Every paid create holds a reservation in the credit ledger (`src/server/ledger.ts`) first.
 
 ## The ledger
 
@@ -60,11 +61,23 @@ A new credit is used only for a new key, for a new attempt after a refund, or fo
 
 ### The price the tools show
 
-`costOf()` in `cli/live-session.ts` returns `{ total, toPay, unsure }`. `toPay` is the most that can be charged: requests with no entry, a `refunded` entry, a `discarded` entry, or a `reserved` entry with no try-on id. `unsure` counts that last kind: a create may have reached Clothsy before the run stopped. If it did, the same Idempotency-Key costs nothing more, and the plan says so in one line. A `spent` entry, or a `reserved` one with a try-on id, is surely paid for.
+`costOf()` in `server/cost.ts` returns `{ total, toPay, unsure }`. `toPay` is the most that can be charged: requests with no entry, a `refunded` entry, a `discarded` entry, or a `reserved` entry with no try-on id. `unsure` counts that last kind: a create may have reached Clothsy before the run stopped. If it did, the same Idempotency-Key costs nothing more, and the plan says so in one line. A `spent` entry, or a `reserved` one with a try-on id, is surely paid for.
 
 The plan and the question show `toPay`. The question says "up to" when `unsure` is above 0. When `toPay` is 0 the tools say nothing will be spent and go on without a question. The budget check counts only `toPay - unsure`, because the ledger already counts unsure entries as used.
 
 `live-check` also says how many pictures in the plan are reused from earlier checks and when the oldest was made.
+
+## Judge checks
+
+A judge with the private code can start small live checks in the browser (`server/judge-checks.ts`). Each check dresses one of our own test photos in the test shirt and in one or two products, so it uses at most 3 credits. No visitor's photo is ever sent.
+
+- The option is offered only when live try-ons are on, there is a key and a budget, and `LIVE_CHECK_CODE` has at least 12 letters and digits.
+- `allow()` sets the day's credits aside before the check is saved, all or nothing. Pictures that are already paid for cost nothing, so a repeat of an earlier check is free.
+- The ledger's budget stays the hard limit. Two checks that both fit when they start still cannot pass it together.
+- The open page moves the check forward, one step per check every 2.5 seconds at most. On the public site the server also takes the steps itself (`cloudflare/finish-later.ts`), so a closed page cannot lose a paid picture.
+- A check cannot be deleted while Clothsy is making one of its pictures.
+
+Tests: `api/judge-checks.test.ts` and `cloudflare/finish-later.test.ts`. `e2e/judge-check.spec.ts` runs the whole flow in Cloudflare's own runtime against a pretend Clothsy (`npm run preview:judge`).
 
 ## What is discarded on delete
 
@@ -90,6 +103,8 @@ Deleting an audit (`DELETE /api/audits/[id]`) does not touch the ledger. It keep
 | Credits per purpose | The credit plan below | `CREDIT_PLAN` in `server/contracts.ts` |
 | Shopper try-ons per client | 3 in any 24 hours, in memory | `app.ts` |
 | Shopper try-ons per installation | 10 per UTC day, stored in `daily-caps/live-tries`. Given back when the try cost nothing. A damaged record lets nothing through. | `app.ts`, `server/rate-limit.ts` |
+| Judge checks per installation | 8 new credits per UTC day, stored in `daily-caps/judge-credits`. A damaged record lets nothing through. | `JUDGE_DAILY_CREDITS` in `server/judge-checks.ts` |
+| Judge checks on the public site, ever | 15 credits (`LIVE_CREDIT_BUDGET`) | `wrangler.jsonc` |
 | Runs in flight per audit | 4 | `IN_FLIGHT` in `engine.ts` |
 | Poll interval in the tools | `first-live-test`: one every 2 seconds. `live-check`: 2 seconds per running try-on between rounds of polls, at least 2 seconds, and never more than 45 polls in any minute. Clothsy allows 60 a minute for the whole account. | `POLL_MS` in `cli/first-live-test.ts`, `cli/poll-pace.ts` |
 | Pending before a temporary timeout | 5 minutes | `PENDING_LIMIT_MS` in `providers/live.ts` |
@@ -108,7 +123,7 @@ From `CREDIT_PLAN` in `src/server/contracts.ts`:
 | `reserve` | 20 | every shopper try-on through `POST /api/live`, and `live-check --purpose reserve` |
 | Total | 100 | the same as `LIVE_CREDIT_BUDGET=100` in `.env.example` |
 
-`live-check` accepts any purpose. The purpose is not part of the request key, so a finished pair is reused whichever purpose asks. Shopper try-ons always use `reserve`, so under this plan they can never count more than 20 credits in total.
+Judge checks use `demo`. `live-check` accepts any purpose. The purpose is not part of the request key, so a finished pair is reused whichever purpose asks. Shopper try-ons always use `reserve`, so under this plan they can never count more than 20 credits in total.
 
 ## Failures
 

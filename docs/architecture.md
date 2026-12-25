@@ -33,7 +33,7 @@ Liar Liar Attire checks AI try-on pictures before a shop shows them. An audit pu
 6. When a picture comes back, the engine stores the bytes unchanged under their SHA-256 and calls `measure()` in `src/server/measure.ts`. A test shirt goes to `readTestShirt()` in `core/detector/read-shirt.ts`. A product goes to `readProduct()` in `core/product/read-product.ts`, with a calibration from the test shirt on the same person. The resulting `Reading` is saved on the run.
 7. Verdicts are not stored. `cell()` in `core/audit.ts` calls `decide()` in `core/verdict.ts` every time an audit is shown, exported, checked by `check:audit` or asked about through `/api/gate`. A human override saved on the audit wins over our verdict.
 
-Live audits follow the same engine steps. They are driven by `src/cli/live-check.ts` instead of the page.
+Live audits follow the same engine steps. `src/cli/live-check.ts` drives the ones from the command line. The page drives a judge check, and on the public site `cloudflare/finish-later.ts` does too, so it finishes with no page open.
 
 ```mermaid
 flowchart TD
@@ -65,9 +65,9 @@ Each audit has one `mode` (`MODES` in `core/domain.ts`). Every finished run reco
 
 How they are kept apart:
 
-- `createApp()` in `app.ts` picks the provider from `audit.mode`. For live audits it returns null, so the web engine has no paid provider for audits.
-- `POST /api/audits` accepts `mode: "simulated"` with the sample people only, or `mode: "replay"` with only the products, people and number of tries the replay pack holds and no plain shirt (`NewAuditSchema`). It never accepts `live`.
-- `POST /api/audits/[id]/advance` returns a live audit unchanged. Live audits are created and advanced by `live-check`, which shows the cost and waits for a typed "yes".
+- `createApp()` in `app.ts` picks the provider from `audit.mode`. For live audits it returns null, except for a judge check (an id that starts with `judge-`) when judge checks are switched on.
+- `POST /api/audits` accepts `mode: "simulated"` with the sample people only, or `mode: "replay"` with only the products, people and number of tries the replay pack holds and no plain shirt (`NewAuditSchema`). It accepts `mode: "live"` only with the judge code, for one test photo and at most two products (`server/judge-checks.ts`).
+- `POST /api/audits/[id]/advance` returns any other live audit unchanged. Those are created and advanced by `live-check`, which shows the cost and waits for a typed "yes".
 - Shopper try-ons (`POST /api/live`) get a live provider only when `LIVE_TRYON_ENABLED` is exactly `yes`, `CLOTHSY_API_KEY` is set and `LIVE_CREDIT_BUDGET` is a whole number. Otherwise the route answers 503.
 - The gate labels simulated pictures "Simulated try-on" and everything else "AI-generated try-on". Exports write the mode out in full (`core/export.ts`), and `check:audit` prints a note on simulated audits.
 
@@ -75,11 +75,11 @@ How they are kept apart:
 
 - **`DATA_DIR`, or `./.data` when it is unset** (`getStore()` in `server/store/index.ts`, `createFileStore()` in `server/store/file-store.ts`):
   - `blobs/<sha256>.jpg|png`: picture bytes, named by their SHA-256.
-  - `records/<collection>/<id>.json`: JSON records. The collections in use are `audits`, `ledger` (one record, `credits`), `live-tries`, `private-blobs` (markers for shopper photos and results) and `daily-caps` (`live-tries`) and `audit-keys` (who may change an audit, as SHA-256 only).
+  - `records/<collection>/<id>.json`: JSON records. The collections in use are `audits`, `ledger` (one record, `credits`), `live-tries`, `private-blobs` (markers for shopper photos and results) and `daily-caps` (`live-tries` and `judge-credits`) and `audit-keys` (who may change an audit, as SHA-256 only).
   - `live/first-test/`: the photos, results and `report.html` that `first-live-test` writes.
 - **`assets/replay/`**: `index.json` and `<sha256>.jpg|png`, written by `save-replay`.
 - **`src/sample/data/*.json` and `public/sample/*.jpg`**: the sample audits, built by `scripts/build-sample.ts`.
-- **The Durable Object's SQLite database**, on the public site only (`createSqlStore()` in `server/store/sql-store.ts`). It deletes records and pictures after 7 days.
+- **The Durable Object's SQLite database**, on the public site only (`createSqlStore()` in `server/store/sql-store.ts`). It deletes records and pictures after 7 days, except the credit ledger, the daily counts and pictures we paid for.
 - **Process memory only**: the per-client rate limiters, and caches of photos, garment pictures and test-shirt calibrations.
 
 The file store writes to a temp file and renames it into place. `update()` uses an in-process queue and a lock file, so two processes on one folder do not interleave.

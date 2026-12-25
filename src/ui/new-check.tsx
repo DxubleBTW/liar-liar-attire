@@ -146,7 +146,7 @@ export function NewCheck({ products, people, baseline, saved, judge, keepsForHou
       </div>
       <div className="box p-5 sm:p-6 lg:sticky lg:top-6">
         <p className="flex flex-wrap items-baseline gap-x-3 font-semibold"><span key={pictures} className="number big-turn">{pictures}</span>{pictures === 1 ? "picture" : "pictures"}</p>
-        <div aria-hidden="true" className="mb-4 mt-3 flex min-h-[5.6rem] flex-wrap content-start gap-1 text-[0.94rem]">
+        <div aria-hidden="true" className={`mb-4 mt-3 flex flex-wrap content-start gap-1 text-[0.94rem] ${live ? "" : "min-h-[5.6rem]"}`}>
           {Array.from({ length: pictures }, (_, i) => <Tile key={i} ink={INKS[(i * 5 + Math.floor(i / 6)) % INKS.length]} className="tile-drop">{i + 1}</Tile>)}
         </div>
         {live ? (

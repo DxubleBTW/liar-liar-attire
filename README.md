@@ -144,6 +144,8 @@ npm run first-live-test -- --go
 | `npm run save-replay` | Saves paid results so the app can replay them without a key | Free |
 | `npm run check:audit` | Fails a CI job when a saved check got worse | Free |
 
+On the public site, a judge with a private code can start a small live check in the browser. It uses at most 3 credits, inside a fixed limit per day and in total. [Put the public site on Cloudflare](docs/deploy-cloudflare.md) shows how to turn that on and off.
+
 To check again after an engine update, run `live-check` with `--round 2 --baseline <audit id>`. It buys new pictures and compares them with the earlier check.
 
 To check your own photo, add it with a name and confirm that the person in it is an adult who agreed. The photo stays on your computer in `.data/own-photos`, apart from the copy that goes to Clothsy.

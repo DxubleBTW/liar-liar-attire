@@ -1,6 +1,6 @@
 # Put the public site on Cloudflare
 
-The public site runs on Cloudflare's free plan. It has the sample checks, the saved Clothsy results, the shop and the free practice checks. It cannot buy a try-on: it has no key and no budget, and live try-ons are switched off.
+The public site runs on Cloudflare's free plan. It has the sample checks, the saved Clothsy results, the shop and the free practice checks. As deployed it cannot buy a try-on, because it has no key. `npm run live:on` adds one for judges, inside a hard limit.
 
 ## Deploy
 
@@ -22,6 +22,20 @@ cd .open-next/address && npx wrangler pages deploy
 
 The first deploy puts the site itself online, with the settings in `wrangler.jsonc`. The second puts its address online, with the settings in `cloudflare/address/wrangler.jsonc`. When you use another name, change `ADDRESS` in `cloudflare/site-address.ts` and `metadataBase` in `src/app/layout.tsx` too.
 
+## Live try-ons for judges
+
+```bash
+npm run live:on
+```
+
+This asks you to type `yes`. It then sends the key from your `.env` and a new private code to Cloudflare as secrets, and prints a link that ends in the code. It never prints the key. Whoever opens the link can start small live checks on our own test photos. Browsers do not send the part of an address after `#` to a server, so the code stays out of request logs.
+
+- The site can use at most 15 credits ever, and 8 on one day. Both numbers hold for all judges together.
+- Running the command again makes a new code. The old link then stops working.
+- `npm run live:off` deletes both secrets. The site then cannot spend anything.
+
+To try the whole flow without a credit, run `npm run preview:judge` after a build. It starts the same site at http://localhost:3310 with a pretend Clothsy and the code `PREVIEW-ONLY-CODE`. The browser test for it runs with `E2E_JUDGE=yes E2E_URL=http://localhost:3310 npx playwright test judge-check`.
+
 ## How it runs
 
 | Part | What it does |
@@ -35,9 +49,10 @@ One object is on purpose. The free plan gives a plain Worker 10 ms of computing 
 Two parts differ from the version on your computer:
 
 - **Pictures.** `sharp` cannot run on Cloudflare, so `src/server/images/jpeg-wasm.ts` reads and writes JPEG with a WebAssembly build of MozJPEG. We ran both versions on the two sample checks, five people each. All 80 readings had the same findings.
-- **Storage.** `src/server/store/sql-store.ts` replaces the file store. It deletes a check and its pictures after 7 days, and keeps at most 500 MB of pictures. The new-check page tells visitors about the 7 days.
+- **Storage.** `src/server/store/sql-store.ts` replaces the file store. It deletes a check and its pictures after 7 days, and keeps at most 500 MB of pictures. The new-check page tells visitors about the 7 days. It never deletes the credit ledger, the daily counts or a picture we paid for.
+- **Finishing alone.** `cloudflare/finish-later.ts` sets an alarm that moves a judge check forward every 3 seconds until it is done, also when its page is closed. Clothsy keeps a finished picture for 24 hours only.
 
-The app refuses to turn on live try-ons with a store that forgets, because the credit ledger has to last.
+Shoppers cannot try on their own photo there. Their photos are private, and a store that forgets by itself would also forget which pictures are private.
 
 ## Limits
 

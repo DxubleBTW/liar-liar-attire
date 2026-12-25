@@ -11,7 +11,7 @@ Every route lives under `src/app/api` and calls a handler in `src/server/routes`
   { "error": { "code": "bad-request", "message": "Text that is safe to show.", "retryAfter": 30 } }
   ```
 
-  `retryAfter` is only on `too-many-requests`, and the same number is sent in a `retry-after` header. The codes are `bad-request`, `not-found`, `too-many-requests`, `too-large`, `bad-image`, `consent-needed`, `live-off`, `conflict`, `read-only` and `server`.
+  `retryAfter` is only on `too-many-requests`, and the same number is sent in a `retry-after` header. The codes are `bad-request`, `not-found`, `too-many-requests`, `too-large`, `bad-image`, `consent-needed`, `live-off`, `wrong-code`, `conflict`, `read-only` and `server`.
 - Any unexpected error becomes 500 `server`: "Something went wrong on our side." Only the error's name is logged.
 - Routes that change something check the `Origin` header. If it is present and its host is not the `Host` header, the reply is **403** with code `bad-request`. A request with no `Origin` header passes.
 - JSON bodies are capped at 64 KB (`MAX_JSON_BYTES` in `server/http.ts`), counted as the bytes arrive. Over the cap: 413 `too-large`. Text that is not JSON, or that does not match the schema: 400 `bad-request`. JSON bodies are strict, so unknown fields are refused.
@@ -24,7 +24,7 @@ Every route lives under `src/app/api` and calls a handler in `src/server/routes`
 
 ### `POST /api/audits`
 
-Starts a simulated audit, or a replay audit that plays back saved Clothsy results for free. Live audits can only be started with `npm run live-check`.
+Starts a simulated audit, or a replay audit that plays back saved Clothsy results for free. With the judge code it starts a small live audit. Larger live audits start with `npm run live-check`.
 
 Body (JSON, `NewAuditSchema`):
 
@@ -39,13 +39,16 @@ Body (JSON, `NewAuditSchema`):
 | `control` | boolean. Default `true` for simulated. For replay the default is `false` and `true` is refused, because the pack has no plain shirt |
 | `baselineId` | an existing audit id (sample or stored) with the same `mode`, or `null` (default) |
 
+A live audit has its own strict body: `mode: "live"`, `code` (the judge code; spaces, dashes and capitals do not matter), `name`, `productIds` (1 or 2) and `personIds` (exactly one of the test photos `p1` to `p5`). Its id starts with `judge-`.
+
 Success: **201** `{ "audit": Audit }`, with a `set-cookie` header that lets this browser change the audit. The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` on https. Every run is queued.
 
 Errors:
 - 403 `bad-request`: wrong origin.
 - 429 `too-many-requests`: more than 10 new audits per client per hour.
 - 413 `too-large`: body over 64 KB.
-- 400 `bad-request`: not JSON, wrong shape, an extra field, or `mode` is not `"simulated"` or `"replay"`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." "We could not find the earlier audit to compare with." and "Only checks of the same kind can be compared. A simulated check says nothing about real results." For replay: "Those saved results are not in this installation." when a product or person is not in the pack or there is no pack, "Please pick each person once.", "The saved results hold at most N tries per product and person." and "The saved results have no plain white shirt. Leave it out of this check."
+- 400 `bad-request`: not JSON, wrong shape, an extra field, or an unknown `mode`. Also "Please pick products from this shop's catalog, each one once.", "Audits started here can use the drawn mannequins only, each one once." "We could not find the earlier audit to compare with." and "Only checks of the same kind can be compared. A simulated check says nothing about real results." For replay: "Those saved results are not in this installation." when a product or person is not in the pack or there is no pack, "Please pick each person once.", "The saved results hold at most N tries per product and person." and "The saved results have no plain white shirt. Leave it out of this check."
+- For live: 503 `live-off` when judge checks are not switched on, 403 `wrong-code`, and 409 `live-off` when the day's share or the budget has too few credits left. Nothing is sent to Clothsy in any of these cases.
 - 500 `server`.
 
 ### `GET /api/audits/[id]`
@@ -70,11 +73,11 @@ Deletes the audit record. It also deletes the audit's pictures, except those tha
 
 Success: **204**, also when the audit did not exist.
 
-Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 500.
+Errors: 403 wrong origin, 403 `read-only` without the key, 400 bad id, 409 for a sample, 409 `conflict` for a judge check while Clothsy is making one of its pictures, 500.
 
 ### `POST /api/audits/[id]/advance`
 
-No body is read. Runs the engine for up to 4 seconds (`ADVANCE_MS`), with at most 4 runs in flight. A live audit comes back unchanged, because only `live-check` advances it.
+No body is read. Runs the engine for up to 4 seconds (`ADVANCE_MS`), with at most 4 runs in flight. A live audit from the command line comes back unchanged, because only `live-check` advances it. A judge check moves forward at most once every 2.5 seconds, and comes back unchanged in between.
 
 Success: **200** `{ "audit": Audit }`.
 
@@ -82,11 +85,11 @@ Errors: 403 wrong origin, 429 over 120 calls per client per minute (shared with 
 
 ### `POST /api/audits/[id]/runs/[run]/retry`
 
-Puts one failed run back in the queue when its failure is retryable. A queued or running run is left as it is. Runs of a live audit are refused, because another try can cost a credit and only `live-check` shows the price first.
+Puts one failed run back in the queue when its failure is retryable. A queued or running run is left as it is. Runs of a live audit from the command line are refused, because another try can cost a credit and only `live-check` shows the price first. A judge check may be tried again by the browser that started it, within the credits that are left.
 
 Success: **200** `{ "audit": Audit }`.
 
-Errors: 403 wrong origin, 403 `read-only` without the key, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "Paid try-ons are tried again from the command line, where the price is shown first." for a live audit, 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
+Errors: 403 wrong origin, 403 `read-only` without the key, 429 (the same 120 per minute limiter as advance), 400 bad id, 409 for a sample, 404 for an unknown audit or "That try-on is not part of this audit.", 409 `conflict` "Paid try-ons are tried again from the command line, where the price is shown first." for a live audit from the command line, 409 `live-off` for a judge check when too few credits are left, 409 `conflict` "This try-on cannot be tried again. Only a failed try-on that can be retried goes back in the queue.", 500.
 
 ### `PUT /api/audits/[id]/overrides/[key]`
 

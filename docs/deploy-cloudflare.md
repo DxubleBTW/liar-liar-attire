@@ -15,17 +15,18 @@ npm ci
 npm run build:cloudflare
 npm run preview:cloudflare
 npx wrangler deploy
+cd .open-next/address && npx wrangler pages deploy
 ```
 
 `preview:cloudflare` runs the site in Cloudflare's own runtime at http://localhost:3310. The browser tests use that address, so `npm run test:e2e` tests this build while the preview runs. Stop it before you deploy.
 
-The name of the site and its settings are in `wrangler.jsonc`.
+The first deploy puts the site itself online, with the settings in `wrangler.jsonc`. The second puts its address online, with the settings in `cloudflare/address/wrangler.jsonc`. When you use another name, change `ADDRESS` in `cloudflare/worker.ts` and `metadataBase` in `src/app/layout.tsx` too.
 
 ## How it runs
 
 | Part | What it does |
 |---|---|
-| Static files | Pictures and scripts. Cloudflare serves them without running our code |
+| `cloudflare/address`, on Cloudflare Pages | The front door at https://liar-liar-attire.pages.dev. It serves the pictures and scripts, and hands every page to the Worker. The Worker's own address sends visitors here |
 | `cloudflare/worker.ts` | Passes everything else to one Durable Object, and fills in the visitor's address for the limits |
 | `Site`, one Durable Object | Runs Next.js and the checker, and keeps the checks in its own SQLite database |
 

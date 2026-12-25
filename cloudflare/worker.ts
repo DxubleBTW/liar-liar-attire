@@ -11,6 +11,9 @@ import { createSqlStore } from "@/server/store/sql-store";
 import next from "../.open-next/worker.js";
 import { APP_FILES } from "./app-files";
 
+/** Where visitors belong. cloudflare/address holds the front door there. */
+const ADDRESS = "https://liar-liar-attire.pages.dev";
+
 export class Site extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -33,8 +36,10 @@ export class Site extends DurableObject<Env> {
 
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const { hostname, pathname, search } = new URL(request.url);
     // The app reads these files itself. Visitors get its pictures through the app's own addresses.
-    if (new URL(request.url).pathname.startsWith(`${APP_FILES}/`)) return new Response("Not found", { status: 404 });
+    if (pathname.startsWith(`${APP_FILES}/`)) return new Response("Not found", { status: 404 });
+    if (hostname.endsWith(".workers.dev")) return new Response(null, { status: 308, headers: { location: `${ADDRESS}${pathname}${search}` } });
     const headers = new Headers(request.headers);
     // Visitors can send any x-forwarded-for. This one is filled in by Cloudflare, and the limits per visitor rely on it.
     headers.set("x-forwarded-for", request.headers.get("cf-connecting-ip") ?? "");

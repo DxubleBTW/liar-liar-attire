@@ -11,8 +11,11 @@ const albertMore = localFont({ src: "./fonts/albert-sans-latin-ext-wght-normal.w
 const albert = localFont({ src: "./fonts/albert-sans-latin-wght-normal.woff2", weight: "100 900", variable: "--font-albert", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://liar-liar-attire.pages.dev"),
   title: { default: "Liar Liar Attire: catch AI try-on fibs before your customers do", template: "%s | Liar Liar Attire" },
   description: "Liar Liar Attire shows online clothing shops where AI try-on changes a garment, so they know which previews to show, label or hold back.",
+  openGraph: { siteName: "Liar Liar Attire", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { themeColor: "#050a1c", colorScheme: "dark" };
 

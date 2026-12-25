@@ -6,7 +6,7 @@
 
 Liar Liar Attire shows online clothing shops where AI try-on changes a garment, so they know which previews to show, label or hold back.
 
-**[Open the live site](https://liar-liar-attire.signos-app.workers.dev)**. No key, no sign-up. Scroll through the first page, then select **See a finished check**.
+**[Open the live site](https://liar-liar-attire.pages.dev)**. No key, no sign-up. Scroll through the first page, then select **See a finished check**.
 
 ![The home page. A white T-shirt with 28 numbered squares hangs in a dark blue room, next to the words "28 squares, one shirt".](docs/images/home.jpg)
 

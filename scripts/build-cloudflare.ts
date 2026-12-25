@@ -4,7 +4,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { cp, readFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_DIR as READY_PAGES } from "@opennextjs/cloudflare/overrides/incremental-cache/static-assets-incremental-cache";
 import { APP_FILES } from "../cloudflare/app-files";
@@ -31,4 +31,17 @@ await cp(path.join(".open-next", "cache"), path.join(".open-next", "assets", REA
 
 const files = path.join(".open-next", "assets", APP_FILES);
 for (const folder of ["people", "plates", "garments", "replay"]) await cp(path.join("assets", folder), path.join(files, folder), { recursive: true });
+
+// The front door on Cloudflare Pages. It serves the pictures and scripts itself, which costs no request, and passes the rest on.
+const assets = path.join(".open-next", "assets");
+const address = path.join(".open-next", "address");
+const out = path.join(address, "public");
+await mkdir(out, { recursive: true });
+await cp(path.join("cloudflare", "address", "wrangler.jsonc"), path.join(address, "wrangler.jsonc"));
+await cp(path.join("cloudflare", "address", "_worker.js"), path.join(out, "_worker.js"));
+const inner = new Set([APP_FILES, READY_PAGES].map((folder) => folder.split("/").filter(Boolean)[0]));
+const open = (await readdir(assets, { withFileTypes: true })).filter((e) => !inner.has(e.name) && e.name !== "BUILD_ID");
+for (const e of open) await cp(path.join(assets, e.name), path.join(out, e.name), { recursive: true });
+const direct = open.filter((e) => e.name !== "_headers").map((e) => (e.name === "_next" ? "/_next/static/*" : e.isDirectory() ? `/${e.name}/*` : `/${e.name}`));
+await writeFile(path.join(out, "_routes.json"), JSON.stringify({ version: 1, include: ["/*"], exclude: direct }, null, 2));
 console.log("Ready in .open-next. No environment values inside.");

@@ -1,7 +1,7 @@
 {
  "name": "shirts-now",
  "stage": "now",
- "commit": "pending",
+ "commit": "e8ffa70",
  "ranOn": "2026-12-24",
  "note": "Run once, on scenes nobody had drawn before.",
  "summary": {

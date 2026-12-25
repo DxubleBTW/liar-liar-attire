@@ -76,6 +76,6 @@ The checker now does three things:
 
 - It names only the part of a length change that the ruler cannot explain, such as "at least 12 percent longer".
 - When the ruler can explain all of it, it says "We could not check the length" and gives the reason.
-- It still looks for the stripes, the emblem and the trousers where the hem was drawn.
+- It still looks for the colors, the stripes, the emblem and the trousers where they were drawn.
 
-On Person A the new shirt came out 20 percent too wide for its length, so the checker does not use it as a ruler at all. The "too short" verdicts in the two sections above most likely came from the ruler as well. This rule was made on these pictures, so they are examples and not a score. [Two of them are a test](../tests/product/two-rulers.test.ts) that runs with every change.
+On Person A the new shirt came out 20 percent too wide for its length. The checker can still judge the color, the print and the rest of the outfit there, but not the length. The "too short" verdicts in the two sections above most likely came from the ruler as well. This rule was made on these pictures, so they are examples and not a score. [Two of them are a test](../tests/product/two-rulers.test.ts) that runs with every change.

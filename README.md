@@ -75,15 +75,15 @@ A second AI coding agent wrote two picture generators, A and B, without seeing h
 | Test shirt, today, generator B | 167 of 193 (87%) | 18 of 193 (9%) | 2 of 40 (5%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
 | Products, in the film, generator B | 188 of 198 (95%) | 0 of 198 (0%) | 4 of 40 (10%) |
-| Products, today, generator B | 184 of 199 (92%) | 1 of 199 (1%) | 2 of 40 (5%) |
+| Products, today, generator B | 185 of 198 (93%) | 0 of 198 (0%) | 1 of 40 (3%) |
 
-The rest went to a person. On December 25 we made the length check more careful, because a real test shirt had come back too short. That costs some catches: on the pictures from the film, today's checker catches 181 of 198 and sends the other 17 to a person. Scores also move with the scenes. On two older sets, today's code catches 174 of 195 and 167 of 193 shirt fibs, and 190 of 198 and 182 of 197 product fibs. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+The rest went to a person. On December 25 we made the length check more careful, because a real test shirt had come back too short. That costs some catches: on the pictures from the film, today's checker catches 181 of 198 and sends the other 17 to a person. Scores also move with the scenes. On two older sets, today's code catches 174 of 195 and 167 of 193 shirt fibs, and 190 of 198 and 182 of 197 product fibs. Missing none of 198 does not mean it never misses: the run just before this one, on other new scenes, missed 1 of 199. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
 npx tsx eval/blind.ts shirts 7010 40
-npx tsx eval/blind.ts products 7011 40
+npx tsx eval/blind.ts products 7012 40
 ```
 
 ## What 31 real try-ons showed

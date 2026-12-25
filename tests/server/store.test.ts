@@ -335,4 +335,36 @@ describe("the SQL store of the public site", () => {
     expect(await store.blobs.get(hashes[1]!)).not.toBeNull();
     expect(await store.blobs.get(hashes[2]!)).not.toBeNull();
   });
+
+  const paidFor = (hash: string): unknown => ({ schema: 1, entries: [{ key: "a", state: "spent", result: { image: hash } }] });
+
+  it("never forgets the credit ledger, the daily counts or a paid picture", async () => {
+    const db = sqlDatabase();
+    let time = 0;
+    const store = createSqlStore(db, { now: () => time });
+    const paid = await store.blobs.put(png, "image/png");
+    const other = await store.blobs.put(new Uint8Array([...png, 9]), "image/png");
+    await store.records.write("ledger", "credits", paidFor(paid));
+    await store.records.write("daily-caps", "judge-credits", { day: "2026-12-25", used: 2 });
+    time = 2000 * HOUR;
+    await store.records.write("audits", "new", { n: 1 });
+    expect(await store.records.read("ledger", "credits")).toEqual(paidFor(paid));
+    expect(await store.records.list("ledger")).toEqual(["credits"]);
+    expect(await store.records.read("daily-caps", "judge-credits")).toEqual({ day: "2026-12-25", used: 2 });
+    expect(await store.blobs.get(paid)).not.toBeNull();
+    expect(await store.blobs.get(other)).toBeNull();
+    expect(db.exec("SELECT hash FROM pictures").toArray()).toEqual([{ hash: paid }]);
+  });
+
+  it("does not hang when paid pictures alone take more room than there is", async () => {
+    let time = 0;
+    const store = createSqlStore(sqlDatabase(), { now: () => time, maxPictureBytes: 10 });
+    // One write, so the ledger names the picture before the store looks for room.
+    const hash = createHash("sha256").update(png).digest("hex");
+    await store.records.write("ledger", "credits", paidFor(hash));
+    await store.blobs.put(png, "image/png");
+    time = 2 * HOUR;
+    await store.blobs.put(new Uint8Array([...png, 1]), "image/png");
+    expect(await store.blobs.get(hash as ContentHash)).not.toBeNull();
+  });
 });

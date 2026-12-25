@@ -1,7 +1,7 @@
 /**
  * Checks and pictures in one small SQL database, for the public site: a single copy of the app owns the database, so
  * every read sees the last write. A check goes after a week, or sooner when the pictures would take too much room.
- * Because it forgets by itself it must never hold the credit ledger. createApp keeps paid try-ons off with this store.
+ * What was paid for stays: the credit ledger, the counts per day, and every picture the ledger points to.
  */
 import type { ContentHash } from "@/core/domain";
 import type { BlobStore, RecordStore } from "@/server/contracts";
@@ -18,6 +18,9 @@ const KEEPS_FOR_MS = KEEPS_FOR_HOURS * HOUR;
 /** The free plan stops writes at 1 GB, so old checks go well before that. */
 const MAX_PICTURE_BYTES = 500 * 1024 * 1024;
 const SWEEP_EVERY_MS = 10 * 60_000;
+/** Forgetting one of these could buy the same try-on twice, or start a day's allowance again. */
+const KEPT_RECORD = "collection IN ('ledger', 'daily-caps')";
+const PAID_PICTURE = "EXISTS (SELECT 1 FROM records WHERE collection = 'ledger' AND instr(records.body, pictures.hash) > 0)";
 
 export function createSqlStore(db: SqlDatabase, options: { now?: () => number; maxPictureBytes?: number } = {}): Store {
   const { now = Date.now, maxPictureBytes = MAX_PICTURE_BYTES } = options;
@@ -33,8 +36,8 @@ export function createSqlStore(db: SqlDatabase, options: { now?: () => number; m
    * a check that stays never loses a picture.
    */
   const forget = (before: number): void => {
-    db.exec("DELETE FROM records WHERE made_at < ?", before);
-    db.exec("DELETE FROM pictures WHERE kept_at < ?", before);
+    db.exec(`DELETE FROM records WHERE made_at < ? AND NOT ${KEPT_RECORD}`, before);
+    db.exec(`DELETE FROM pictures WHERE kept_at < ? AND NOT ${PAID_PICTURE}`, before);
     held = number("SELECT SUM(size) AS n FROM pictures");
   };
   const sweep = (): void => {
@@ -42,7 +45,11 @@ export function createSqlStore(db: SqlDatabase, options: { now?: () => number; m
       sweptAt = now();
       forget(now() - KEEPS_FOR_MS);
     }
-    while (held > maxPictureBytes) forget(number("SELECT MIN(kept_at) AS n FROM pictures") + HOUR);
+    while (held > maxPictureBytes) {
+      const oldest = db.exec(`SELECT MIN(kept_at) AS n FROM pictures WHERE NOT ${PAID_PICTURE}`).toArray()[0]?.n;
+      if (typeof oldest !== "number") return;
+      forget(oldest + HOUR);
+    }
   };
 
   const blobs: BlobStore = {
@@ -58,7 +65,7 @@ export function createSqlStore(db: SqlDatabase, options: { now?: () => number; m
       return hash;
     },
     async get(hash) {
-      const row = db.exec("SELECT mime, bytes FROM pictures WHERE hash = ? AND kept_at >= ?", assertHash(hash), now() - KEEPS_FOR_MS).toArray()[0];
+      const row = db.exec(`SELECT mime, bytes FROM pictures WHERE hash = ? AND (kept_at >= ? OR ${PAID_PICTURE})`, assertHash(hash), now() - KEEPS_FOR_MS).toArray()[0];
       return row ? { bytes: Uint8Array.from(new Uint8Array(row.bytes as ArrayBuffer)), mime: row.mime as ImageMime } : null;
     },
     async delete(hash: ContentHash) {
@@ -72,7 +79,7 @@ export function createSqlStore(db: SqlDatabase, options: { now?: () => number; m
     if (id !== undefined) assertName("id", id);
   };
   const readNow = (collection: string, id: string): unknown | null => {
-    const row = db.exec("SELECT body FROM records WHERE collection = ? AND id = ? AND made_at >= ?", collection, id, now() - KEEPS_FOR_MS).toArray()[0];
+    const row = db.exec(`SELECT body FROM records WHERE collection = ? AND id = ? AND (made_at >= ? OR ${KEPT_RECORD})`, collection, id, now() - KEEPS_FOR_MS).toArray()[0];
     return row ? JSON.parse(row.body as string) : null;
   };
   const writeNow = (collection: string, id: string, value: unknown): void => {
@@ -97,7 +104,7 @@ export function createSqlStore(db: SqlDatabase, options: { now?: () => number; m
     },
     async list(collection) {
       checked(collection);
-      return db.exec("SELECT id FROM records WHERE collection = ? AND made_at >= ?", collection, now() - KEEPS_FOR_MS).toArray().map((row) => row.id as string);
+      return db.exec(`SELECT id FROM records WHERE collection = ? AND (made_at >= ? OR ${KEPT_RECORD})`, collection, now() - KEEPS_FOR_MS).toArray().map((row) => row.id as string);
     },
     async delete(collection, id) {
       checked(collection, id);

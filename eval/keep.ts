@@ -1,6 +1,6 @@
 /**
  * Keeps the summary of one blind run for the method page. Case lists stay out: they are large, and the seed remakes them.
- * Usage: npx tsx eval/keep.ts <run.json> <name> <commit> <first|now> <date> "<what this run was>"
+ * Usage: npx tsx eval/keep.ts <run.json> <name> <commit> <first|film|now> <date> "<what this run was>"
  */
 import { readFileSync, writeFileSync } from "node:fs";
 

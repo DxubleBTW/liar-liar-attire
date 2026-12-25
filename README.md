@@ -8,11 +8,13 @@ Liar Liar Attire shows online clothing shops where AI try-on changes a garment, 
 
 **[Open the live site](https://liar-liar-attire.pages.dev)**. No key, no sign-up. Scroll through the first page, then select **See a finished check**.
 
+**[Watch the film](https://youtu.be/f4bnq2iIRFA)**, 2 minutes and 21 seconds.
+
 ![The home page. A white T-shirt with 28 numbered squares hangs in a dark blue room, next to the words "28 squares, one shirt".](docs/images/home.jpg)
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
 
-> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we made 29 Clothsy try-ons. [What they showed](#what-29-real-try-ons-showed) is below, and eight of the pictures are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
+> **What is real today.** The app, the checker and the paid-call protection work and are tested. On December 24, 2026 we made 31 Clothsy try-ons. [What they showed](#what-31-real-try-ons-showed) is below, and eight of the pictures are in the app. Every other picture and every accuracy number in this repo comes from our own simulators and says so.
 
 ## The problem
 
@@ -72,24 +74,26 @@ A second AI coding agent wrote two picture generators, A and B, without seeing h
 | Test shirt, first run, generator B | 163 of 193 (84%) | 18 of 193 (9%) | 15 of 40 (38%) |
 | Test shirt, today, generator B | 167 of 193 (87%) | 18 of 193 (9%) | 2 of 40 (5%) |
 | Products, first run, generator B | 175 of 199 (88%) | 5 of 199 (3%) | 32 of 40 (80%) |
-| Products, today, generator B | 188 of 198 (95%) | 0 of 198 (0%) | 4 of 40 (10%) |
+| Products, in the film, generator B | 188 of 198 (95%) | 0 of 198 (0%) | 4 of 40 (10%) |
+| Products, today, generator B | 184 of 199 (92%) | 1 of 199 (1%) | 2 of 40 (5%) |
 
-The rest went to a person. Scores move with the scenes. On two older sets, the same code catches 174 of 195 and 167 of 193 shirt fibs, and 194 of 198 and 188 of 197 product fibs, so small steps up or down come from the scenes and not from the checker. Missing none of 198 does not mean it never misses. The range of error for that number goes up to 8%. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
+The rest went to a person. On December 25 we made the length check more careful, because a real test shirt had come back too short. That costs some catches: on the pictures from the film, today's checker catches 181 of 198 and sends the other 17 to a person. Scores also move with the scenes. On two older sets, today's code catches 174 of 195 and 167 of 193 shirt fibs, and 190 of 198 and 182 of 197 product fibs. By the last run we had studied generator B, so the last run tests new pictures, not a new kind of picture. These numbers describe our checker on simulated pictures. Real pictures may be harder. The **How we measure** page lists every check, its limit and its range of error.
 
 Repeat the last run with these commands:
 
 ```bash
 npx tsx eval/blind.ts shirts 7010 40
-npx tsx eval/blind.ts products 7010 40
+npx tsx eval/blind.ts products 7011 40
 ```
 
-## What 29 real try-ons showed
+## What 31 real try-ons showed
 
-On December 24, 2026 we sent 29 try-ons to Clothsy. That is far too few for a score, so read these as examples:
+On December 24, 2026 we sent 31 try-ons to Clothsy. That is far too few for a score, so read these as examples:
 
 - With flat drawings of the clothes, the new top was not put on in any of six pictures. With pictures that look like shop photos, it was put on in all six.
 - Small things slipped in the good ones. A grey neckband came out navy, a half-moon emblem came back 17% too wide, and a shirt with 11 stripes came back with 10.
 - Our checker was wrong too. It missed the navy neckband at first, and on the shirt with 10 stripes it said "All 11 stripes are there".
+- Our own ruler moved. On the same person, one test shirt came back about 20% shorter than the other. With the short one as the ruler, clothes that looked fine read up to 26% too long. The checker now blames a garment only for the part its ruler cannot explain.
 
 We fixed what we found on those same pictures, so catching them now proves nothing by itself. [The full record](docs/real-try-ons.md) lists every picture next to what the checker said about it.
 

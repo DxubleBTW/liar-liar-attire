@@ -1,6 +1,6 @@
-# What 29 real try-ons showed
+# What 31 real try-ons showed
 
-On December 24, 2026 we sent 29 try-ons to the [Clothsy API](https://clothsyai.fabricvton.com/docs/api). Twenty-nine pictures are far too few for a score, so read these as examples. Each try-on took 15 to 26 seconds. We have redrawn the test shirt since then, so the one in the app looks different from the ones described here.
+On December 24, 2026 we sent 31 try-ons to the [Clothsy API](https://clothsyai.fabricvton.com/docs/api). Thirty-one pictures are far too few for a score, so read these as examples. Each try-on took 15 to 26 seconds. The last two show the test shirt that is in the app today. The others show older drawings of it.
 
 ## Six test shirts
 
@@ -63,3 +63,19 @@ We redrew the test shirt so that it looks like a shop photo and sent it for the 
 | Everyday Tee, Person C | Darker, with a band where the old hem was | Warning. 13 percent too short |
 
 The false stripe sentence was the worst mistake we found. The checker skipped the count because the length was off, and then named the number anyway. It now counts down to the hem as it was drawn, says "The preview shows 10 stripes. The product has 11.", and never names a number it did not count. On the Boxy Block Tee nothing was redrawn: the line between the two colors sits about 6 percent lower than on the product, and the checker now says that the line moved. We made both fixes on these same pictures, so they are examples and not a score.
+
+## Two more, with the test shirt we use today
+
+We drew the test shirt once more, with rounder numbers, and sent it for Person A and Person C. Both came back worn as a shirt, with all 28 squares in place. The checker read 27 and 26 of the 28 numbers as printed and could not see the rest well enough. On the first shirt, three numbers had changed.
+
+Then we used these two pictures as rulers for the product pictures we already had, and the lengths fell apart. On Person C, the first test shirt said that six tops were 0 to 13 percent too short. The new one said that the same six pictures were 10 to 26 percent too long. Both cannot be right.
+
+The ruler had moved. Clothsy drew the new shirt at the same width and about 20 percent shorter. The print gives that away, because it is then too wide for its length. When we allow for it, the two rulers agree within 4 percent on all 11 pictures where the hem can be read.
+
+The checker now does three things:
+
+- It names only the part of a length change that the ruler cannot explain, such as "at least 12 percent longer".
+- When the ruler can explain all of it, it says "We could not check the length" and gives the reason.
+- It still looks for the stripes, the emblem and the trousers where the hem was drawn.
+
+On Person A the new shirt came out 20 percent too wide for its length, so the checker does not use it as a ruler at all. The "too short" verdicts in the two sections above most likely came from the ruler as well. This rule was made on these pictures, so they are examples and not a score. [Two of them are a test](../tests/product/two-rulers.test.ts) that runs with every change.

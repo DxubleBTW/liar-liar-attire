@@ -31,7 +31,7 @@ const PRODUCT: readonly { check: CheckId; looks: string; limit: string }[] = [
   { check: "color", looks: "The fabric and the neckband against your product drawing, with this person's light removed", limit: `Color distance ${P.color}, or ${P.neckband} for the neckband` },
   { check: "print", looks: "Stripes, checks and repeats, tile by tile, with the garment laid flat again", limit: `${pct(P.tilesAgree)} of tiles must match` },
   { check: "logo", looks: "The emblem: is it there, in its place, and not stretched or squeezed?", limit: `Match of ${P.logoFit} on a scale of -1 to 1, or ${pct(P.logoAspect - 1)} out of proportion` },
-  { check: "length", looks: "Where the hem falls, using the test shirt as the ruler", limit: `${P.length}% of its length` },
+  { check: "length", looks: "Where the hem falls, using the test shirt as the ruler", limit: `${P.length}% of its length, after allowing for a test shirt that came out short or long itself` },
   { check: "silhouette", looks: "How wide the garment is, against the test shirt on the same person", limit: `${P.width}% too narrow, or up to ${P.widthLoose}% too wide, because loose fabric hangs` },
   { check: "outfit", looks: "Trousers, shoes and everything else below the garment, against the original photo", limit: `${OUTFIT_TOLERANCE}% of that area. Never more than a warning, because the garment itself may be right` },
 ];
@@ -91,6 +91,7 @@ function RunRow({ run }: { run: Run }) {
 export default function MethodPage() {
   const first = RUNS.filter((r) => r.stage === "first");
   const now = RUNS.filter((r) => r.stage === "now");
+  const film = RUNS.filter((r) => r.stage === "film");
   return (
     <>
       <ChecksShow checks={SHIRT.map((c) => ({ ...c, name: CHECK_NAME[c.check] }))} spots={SPOTS}>
@@ -104,7 +105,7 @@ export default function MethodPage() {
           <h2 id="results" className="heading max-w-[14ch]">And how often we are wrong</h2>
           <div className="grid max-w-[62ch] gap-3">
             <p>We asked another AI to fool us. It wrote two picture generators without seeing how our checker works, and we ran the checker on its pictures.</p>
-            <p><strong>Every picture in this test is simulated. The numbers describe our checker, not Clothsy.</strong> Real pictures are harder. We bought 29, and each batch showed us a fib we had missed, so we added a check for it. <Link href="/audits/clothsy-real" className="underline">See the last six</Link>.</p>
+            <p><strong>Every picture in this test is simulated. The numbers describe our checker, not Clothsy.</strong> Real pictures are harder. We bought 31, and every batch showed us something our checker got wrong. <Link href="/audits/clothsy-real" className="underline">See the last six</Link>.</p>
           </div>
           </div>
           <div className="mt-8"><SplitKey names={[["right", "Got it right"], ["ask", "Asked a person"], ["wrong", "Got it wrong"]]} /></div>
@@ -115,6 +116,8 @@ export default function MethodPage() {
               <ul>{now.map((r) => <RunRow key={r.name} run={r} />)}</ul>
             </>
           ) : null}
+          <h3 className="mt-12 text-2xl">The run in our film</h3>
+          <ul className="mt-4">{film.map((r) => <RunRow key={r.name} run={r} />)}</ul>
           <h3 className="mt-12 text-2xl">The first tries, kept as they were</h3>
           <p className="mb-4 mt-1 max-w-[66ch] text-soft">Each generator only gets to surprise us once. On products our first version called 32 of 40 honest pictures a fib. We kept that result here and fixed the checker.</p>
           <ul>{first.map((r) => <RunRow key={r.name} run={r} />)}</ul>

@@ -1,0 +1,292 @@
+{
+ "name": "products-film",
+ "stage": "film",
+ "commit": "e8ffa70",
+ "ranOn": "2026-12-24",
+ "note": "The run our film quotes, from December 24. On December 25 we made the length check more careful, after a real test shirt came out too short.",
+ "summary": {
+  "kind": "products",
+  "seed": 7010,
+  "verdicts": {
+   "fibs": {
+    "safe": 0,
+    "warn": 20,
+    "check": 178
+   },
+   "honest": {
+    "safe": 30,
+    "warn": 1,
+    "check": 9
+   }
+  },
+  "thresholds": "2026-12-24.14",
+  "pictures": 240,
+  "scenes": 40,
+  "fibs": {
+   "caught": {
+    "rate": 0.9494949494949495,
+    "low": 0.8775510204081632,
+    "high": 1,
+    "hits": 188,
+    "of": 198
+   },
+   "byHand": {
+    "rate": 0.050505050505050504,
+    "low": 0,
+    "high": 0.12244897959183673,
+    "hits": 10,
+    "of": 198
+   },
+   "wronglyPassed": {
+    "rate": 0,
+    "low": 0,
+    "high": 0.075,
+    "hits": 0,
+    "of": 198
+   }
+  },
+  "honest": {
+   "falseAlarm": {
+    "rate": 0.1,
+    "low": 0.025,
+    "high": 0.2,
+    "hits": 4,
+    "of": 40
+   },
+   "byHand": {
+    "rate": 0.15,
+    "low": 0.05,
+    "high": 0.275,
+    "hits": 6,
+    "of": 40
+   },
+   "passed": {
+    "rate": 0.75,
+    "low": 0.6,
+    "high": 0.875,
+    "hits": 30,
+    "of": 40
+   }
+  },
+  "checks": [
+   {
+    "check": "place",
+    "caught": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "falseAlarm": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "couldNotCheck": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    }
+   },
+   {
+    "check": "color",
+    "caught": {
+     "rate": 0.825,
+     "low": 0.7,
+     "high": 0.925,
+     "hits": 33,
+     "of": 40
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.075,
+     "hits": 0,
+     "of": 40
+    },
+    "falseAlarm": {
+     "rate": 0.065,
+     "low": 0.03,
+     "high": 0.105,
+     "hits": 13,
+     "of": 200
+    },
+    "couldNotCheck": {
+     "rate": 0.20833333333333334,
+     "low": 0.13333333333333333,
+     "high": 0.2916666666666667,
+     "hits": 50,
+     "of": 240
+    }
+   },
+   {
+    "check": "length",
+    "caught": {
+     "rate": 0.8863636363636364,
+     "low": 0.7804878048780488,
+     "high": 0.9767441860465116,
+     "hits": 39,
+     "of": 44
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.07692307692307693,
+     "hits": 0,
+     "of": 44
+    },
+    "falseAlarm": {
+     "rate": 0.021164021164021163,
+     "low": 0,
+     "high": 0.06451612903225806,
+     "hits": 4,
+     "of": 189
+    },
+    "couldNotCheck": {
+     "rate": 0.15450643776824036,
+     "low": 0.058823529411764705,
+     "high": 0.2564102564102564,
+     "hits": 36,
+     "of": 233
+    }
+   },
+   {
+    "check": "silhouette",
+    "caught": {
+     "rate": 0.9130434782608695,
+     "low": 0.8,
+     "high": 1,
+     "hits": 42,
+     "of": 46
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.075,
+     "hits": 0,
+     "of": 46
+    },
+    "falseAlarm": {
+     "rate": 0.015463917525773196,
+     "low": 0,
+     "high": 0.031578947368421054,
+     "hits": 3,
+     "of": 194
+    },
+    "couldNotCheck": {
+     "rate": 0.058333333333333334,
+     "low": 0.004166666666666667,
+     "high": 0.1375,
+     "hits": 14,
+     "of": 240
+    }
+   },
+   {
+    "check": "print",
+    "caught": {
+     "rate": 0.9444444444444444,
+     "low": 0.8518518518518519,
+     "high": 1,
+     "hits": 51,
+     "of": 54
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.1111111111111111,
+     "hits": 0,
+     "of": 54
+    },
+    "falseAlarm": {
+     "rate": 0.1827956989247312,
+     "low": 0.10638297872340426,
+     "high": 0.2722222222222222,
+     "hits": 34,
+     "of": 186
+    },
+    "couldNotCheck": {
+     "rate": 0.06666666666666667,
+     "low": 0,
+     "high": 0.15,
+     "hits": 16,
+     "of": 240
+    }
+   },
+   {
+    "check": "outfit",
+    "caught": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "falseAlarm": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    },
+    "couldNotCheck": {
+     "rate": 0,
+     "low": 0,
+     "high": 0,
+     "hits": 0,
+     "of": 0
+    }
+   },
+   {
+    "check": "logo",
+    "caught": {
+     "rate": 1,
+     "low": 0.5714285714285714,
+     "high": 1,
+     "hits": 14,
+     "of": 14
+    },
+    "missed": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.42857142857142855,
+     "hits": 0,
+     "of": 14
+    },
+    "falseAlarm": {
+     "rate": 0.21428571428571427,
+     "low": 0.03571428571428571,
+     "high": 0.5,
+     "hits": 6,
+     "of": 28
+    },
+    "couldNotCheck": {
+     "rate": 0,
+     "low": 0,
+     "high": 0.42857142857142855,
+     "hits": 0,
+     "of": 42
+    }
+   }
+  ],
+  "medianMs": 810.4387999999999
+ }
+}

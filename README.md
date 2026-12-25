@@ -22,7 +22,7 @@ A try-on preview can look real and still be wrong. A stripe goes missing, a hem 
 
 ## How it works
 
-![Six steps. Make a shirt with 28 numbered squares. Dress people in it. Read which squares stayed. Compare your real products on the same people. Decide to show, label or hold back. Check again after a new engine or photo.](public/pictures/six-steps.jpg)
+![Six steps with small drawings: make, dress, read, compare, decide and check again. A line at the bottom says that a person looks when a check cannot be done, and that this never counts as a pass.](public/pictures/six-steps.jpg)
 
 1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares in six colors. We drew it, so we know where every square belongs.
 2. **Put it on different people.** The try-on engine dresses each person in the test shirt. We read which squares stayed, moved, changed or disappeared.

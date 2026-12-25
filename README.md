@@ -6,6 +6,8 @@
 
 Liar Liar Attire shows online clothing shops where AI try-on changes a garment, so they know which previews to show, label or hold back.
 
+**[Open the live site](https://liar-liar-attire.signos-app.workers.dev)**. No key, no sign-up. Start with the sample check.
+
 ![The home page. A tape measure passes over a test shirt with numbered squares and finds squares 10 and 14 gone and square 21 moved.](docs/images/home.jpg)
 
 Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy](https://clothsyai.fabricvton.com/docs/api) try-on API. Clothsy does not run or endorse this project.
@@ -17,6 +19,8 @@ Made for HackTheFashion Global'26, Try-On Commerce track. Built on the [Clothsy]
 A try-on preview can look real and still be wrong. A stripe goes missing, a hem moves up, a logo melts. The shopper orders the garment in the picture and gets the one in the box. Today someone at the shop has to spot that by eye, for every product, on every kind of body, again after every engine update.
 
 ## How it works
+
+![Six steps. Make a shirt with 28 numbered squares. Dress people in it. Read which squares stayed. Compare your real products on the same people. Decide to show, label or hold back. Check again after an update.](public/pictures/glance.png)
 
 1. **Make a shirt with a known answer.** We draw a test shirt with 28 numbered squares, ruler marks and color patches. We drew it, so we know where everything belongs.
 2. **Put it on different people.** The try-on engine dresses each person in the test shirt. We read which squares stayed, moved, changed or disappeared.

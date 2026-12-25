@@ -10,7 +10,8 @@ test("the owner decides, a reader only reads", async ({ page, browser, baseURL }
   expect(created.status()).toBe(201);
   const id = textField(field(await created.json(), "audit"), "id");
   await page.goto(`/audits/${id}`);
-  await expect(page.getByText("Usually")).toBeVisible();
+  // The speed of the try-ons, shown once the check is done.
+  await expect(page.getByText("Usually")).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText(/pictures done/)).toHaveCount(0, { timeout: 40_000 });
   await expect(page.getByText("Only this browser can change decisions or delete it.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete this check" })).toBeVisible();
